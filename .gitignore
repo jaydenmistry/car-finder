@@ -1,0 +1,9 @@
+node_modules/
+.cache/
+*.tmp
+*.zip
+index.html
+tracking.json
+dealers.json
+feed.json
+*.lock

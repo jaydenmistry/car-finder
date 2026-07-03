@@ -1,0 +1,13 @@
+{
+  "name": "car-finder",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "refresh": "node refresh.mjs",
+    "build": "node build.mjs",
+    "test": "node --test finder.test.mjs",
+    "test:browser": "node browser-test.mjs"
+  },
+  "dependencies": { "playwright": "1.66.1" },
+  "engines": { "node": ">=20" }
+}
