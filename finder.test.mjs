@@ -1,0 +1,43 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { milesFrom, screen, facebookLink, priority } from './rules.mjs'
+
+const now=Date.parse('2026-12-28T10:00:00Z')
+const item={name:'2016 Honda Accord Touring V6 Sedan',miles:150000,price:14999,
+  seen:'2026-12-15',city:'Duluth, GA',lat:34.00286,lon:-84.1441,
+  url:'https://www.facebook.com/marketplace/item/123/?ref=search',id:'test'}
+test('distance from the default center',()=>{
+  assert.equal(milesFrom(34.00286,-84.1441),0)
+  assert.ok(Math.abs(milesFrom(33.85327,-84.22007)-11.2)<0.1)
+})
+test('direct links are normalized and unrelated domains are rejected',()=>{
+  assert.equal(facebookLink(item.url),'https://www.facebook.com/marketplace/item/123')
+  for(const url of ['javascript:alert(1)','https://fakefacebook.com/marketplace/item/123','https://facebook.com/share/1'])
+    assert.equal(facebookLink(url),null)
+})
+test('reject missing data, out-of-range cars, suspicious titles and stale ads',()=>{
+  for(const change of [{lat:34.8},{lat:null},{lon:null},{city:'Rome, NY'},{price:20000},{price:1},
+    {miles:150001},{miles:0},{miles:null},{seen:'2026-11-20'},{seen:'missing'},{name:'Ford Focus Sedan'},
+    ...['$3000 DOWN','mechanic special','rebuilt','flood','no title','needs an engine'].map(s=>({name:item.name+' '+s}))]){
+    assert.equal(screen({...item,...change},now),null,JSON.stringify(change))
+  }
+  assert.equal(screen(item,now).clean,false)
+  assert.equal(screen({...item,price:19999},now).body,'Sedan')
+})
+test('prioritize trim, budget and power with other attributes equal',()=>{
+  const x=screen(item,now)
+  assert.ok(priority(x)>priority({...x,price:18000}))
+  assert.ok(priority(x)>priority({...x,name:'Honda Accord LX'}))
+  assert.ok(priority(x)>priority({...x,body:'Coupe'}))
+})
+test('reviewed records have distinct sources, photos, title flags and caps',()=>{
+  const data=JSON.parse(fs.readFileSync('review.json'))
+  assert.equal(data.length,new Set(data.map(x=>x.url)).size)
+  for(const x of data){
+    assert.ok(x.miles<=150000 && x.distance<=30 && x.price<20000)
+    assert.ok(fs.statSync(x.file).size>5000)
+    if(x.group==='picks')assert.ok(x.clean && x.source==='Facebook' && parseInt(x.mpg)>15 && x.hp>200)
+    if(x.source==='Facebook')assert.equal(facebookLink(x.url),x.url)
+  }
+})
