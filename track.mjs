@@ -73,3 +73,7 @@ export function view(state,reviewed){
   }
   return [...rows.values()]
 }
+
+export async function readOr(name,fallback){
+  try{return await load(name)}catch(e){if(e.code==='ENOENT')return fallback;throw e}
+}
