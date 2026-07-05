@@ -1,0 +1,75 @@
+import { readFile, writeFile, rename } from 'node:fs/promises'
+export const load=async name=>JSON.parse(await readFile(name,'utf8'))
+export async function save(name,obj){
+  const tmp=name+'.'+process.pid+'.tmp'
+  await writeFile(tmp,JSON.stringify(obj,null,2)+'\n')
+  await rename(tmp,name)
+}
+const day=86400000
+
+// Key each ad by canonical source URL, even when a second source has the same VIN.
+// This keeps different fees at two websites from generating a bogus price cut.
+export function advance(old,feed,dealers,now=new Date().toISOString()){
+  const state=structuredClone(old||{records:{},started:now})
+  const entries=new Map()
+  function add(row,checked){
+    if(!entries.has(row.url)||entries.get(row.url).checked<checked)
+      entries.set(row.url,{row,checked})
+  }
+  for(const row of feed.items)add(row,feed.checked)
+  for(const group of Object.values(dealers)){
+    for(const row of group.items||[])add(row,group.checked)
+  }
+  for(const [url,{row,checked}] of entries){
+    let r=state.records[url]
+    if(!r)r=state.records[url]={first:checked,baseline:!old,prices:[]}
+    if(!r.last || checked>=r.last){
+      if(r.prices.at(-1)?.price!==row.price)r.prices.push({at:checked,price:row.price})
+      r.row=row
+      r.last=checked
+    }
+    delete r.missing
+  }
+  for(const [url,r] of Object.entries(state.records)){
+    if(!entries.has(url))r.missing??=now
+    if(Date.parse(now)-Date.parse(r.missing)>180*day)delete state.records[url]
+  }
+  return {...state,updated:now}
+}
+
+const vinNotes={
+  '4T1BZ1FB9KU006657':['Minor damage reported by CARFAX, 7 service records. CARFAX showed $18,598 with fees on Dec 28. Ask for the repair records and a written quote.','https://www.carfax.com/Used-Toyota-Avalon-Marietta-GA_w629_c24810',true],
+  'JTHBE1BL0D5027701':['CARFAX reported minor damage, 24 service records and a Premium package.','https://www.carfax.com/Used-Lexus-GS-Lawrenceville-GA_w415_c17277',true],
+  '19UUB2F51JA001584':['CARFAX listed 21 service records and no reported accident or damage on Dec 28.','https://www.carfax.com/Used-Acura-TLX-Chattanooga-TN_w5_c10234',false],
+  'JTHCE1BL1D5014489':['Odometer conflict. Service recorded at 115,022 miles, higher than the advertised 112,298.','https://www.carfax.com/Used-Lexus-GS-Atlanta-GA_w415_c16158',true,true],
+  'JTHBE1BL2E5041956':['CARFAX reported minor damage and 19 service records. Ask for repair receipts.','https://www.carfax.com/Used-Lexus-GS-Atlanta-GA_w415_c16158',true]
+}
+export function view(state,reviewed){
+  const rows=new Map(reviewed.map(r=>[r.url,{...r,snapshot:true}]))
+  const alias=new Map(reviewed.filter(x=>x.links?.['Other FB link']).map(x=>[x.links['Other FB link'],x.url]))
+  for(const [url,r] of Object.entries(state.records)){
+    if(alias.has(url) && state.records[alias.get(url)])continue
+    const id=alias.get(url)||url
+    const review=rows.get(id)
+    const row=review? {...review,price:r.row.price,reviewPrice:review.price,snapshot:false} : {...r.row}
+    if(!review && row.source==='TrueCar'){
+      row.note=row.note.replace(/ · Unknown/g,'')
+      const info=vinNotes[row.vin]
+      if(info){
+        const [note,href,damage,flag]=info
+        row.links={...row.links,CARFAX:href}
+        row.damage=damage
+        if(flag)row.group='avoid'
+        row.note=note+' '+row.note.replace('No accidents reported here','No accidents listed on TrueCar')
+      }
+    }
+    const prev=r.prices.at(-2), last=r.prices.at(-1)
+    row.track={first:r.first,last:r.last,missing:r.missing,prices:r.prices,baseline:r.baseline}
+    const recent=when=>Date.parse(state.updated)-Date.parse(when)<7*day
+    if(prev && last.price<prev.price && recent(last.at))row.drop=prev.price-last.price
+    row.fresh=!r.baseline && recent(r.first)
+    if(r.missing || Date.parse(state.updated)-Date.parse(r.last)>day)row.inactive=true
+    rows.set(id,row)
+  }
+  return [...rows.values()]
+}
