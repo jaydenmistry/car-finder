@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car Finder · Listing tracker</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#122d32;--sub:#516569;--line:#d7e0dd;--mint:#acf0cd;--accent:#046949;--bg:#f1f5f3}
+body{font:15px/1.52 system-ui,sans-serif;color:var(--ink);background:var(--bg);margin:0}
+main,header>div,footer{width:min(1280px,93%);margin:auto}
+header{color:white;background:#102f34}
+.top,.row,.hero,.toolbar,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top,.row,.hero{justify-content:space-between}
+.top{padding:19px 0;border-bottom:1px solid #315156}
+.brand{font-size:19px;font-weight:740;letter-spacing:-.5px;display:flex;gap:12px;align-items:center}
+svg{width:35px;fill:none;stroke:var(--mint);stroke-linecap:round;stroke-linejoin:round;stroke-width:2.5}
+.hero{padding:32px 0 36px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(30px,4vw,50px);line-height:1.2;letter-spacing:-.048em;margin:4px 0 9px}
+h2{font-size:23px;letter-spacing:-.6px;line-height:1.18}
+header p{color:#c8d8d8}
+.eyebrow,label,.label{font-size:11px;font-weight:740;letter-spacing:1.2px;text-transform:uppercase}
+.eyebrow{color:var(--mint)}
+button,.button,select,input,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:white;min-height:40px;padding:9px 12px}
+button,.button,select{cursor:pointer}
+button,.button{font-size:14px;font-weight:650;text-decoration:none}
+a{color:var(--accent);text-underline-offset:3px}
+button:hover,.button:hover{filter:brightness(.95)}
+.primary,.button{background:var(--ink);color:white;border:1px solid transparent}
+header button{background:var(--mint);color:var(--ink);border:none;padding-inline:18px}
+header .secondary{background:transparent;border:1px solid #648186;color:white}
+#tabs{display:flex;gap:5px;border-bottom:1px solid #cdd9d6;overflow:auto;margin-top:12px}
+#tabs button{white-space:nowrap;background:none;padding:12px 13px 14px;color:var(--sub);border:none;border-radius:0;border-bottom:3px solid transparent}
+#tabs button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.count{padding:3px 7px;background:#dfeae5;color:#2a5b4b;margin-left:6px;border-radius:6px;font-size:12px}
+.toolbar{margin:20px 0 16px}
+.toolbar label{display:flex;flex-direction:column;gap:4px;color:var(--sub)}
+.toolbar select,.toolbar input{color:var(--ink);font-size:14px;letter-spacing:0;text-transform:none;font-weight:500;width:100%}
+.grow{flex:1;min-width:145px}
+#context{color:var(--sub);font-size:14px;margin-bottom:18px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:20px;align-items:stretch}
+article{display:flex;flex-direction:column;border-radius:15px;overflow:hidden;background:white;border:1px solid var(--line);box-shadow:0 2px 5px #152e3310}
+figure{margin:0;height:208px;position:relative;background:#234147;display:grid;place-items:center;color:white}
+figure img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+figure .pin,figure .source{position:absolute;top:13px}
+.pin{right:13px;color:var(--ink);border:none;min-height:34px;padding:6px 12px}
+.pin[aria-pressed=true]{background:var(--mint)}
+.source{left:13px;background:#102c32e8;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:650}
+.pad{padding:19px 20px;display:flex;flex-direction:column;flex:1}.pad .actions{margin-top:auto}
+.pad .label{color:var(--accent);letter-spacing:1px;margin-bottom:7px}
+.pad .warning{color:#93500b}
+.money{font-weight:760;font-variant-numeric:tabular-nums;letter-spacing:-1px;font-size:27px}
+.sub,.meta,footer{color:var(--sub);font-size:13px}
+.meta{margin:7px 0 10px;font-size:14px}
+.guide{border-radius:6px;padding:5px 8px;font-weight:620;font-size:12px;background:#e1f6ed;color:#10573a}
+.over{background:#fff1d9;color:#784100}
+.note{margin:13px 0;font-size:14px;line-height:1.55}
+.status{color:#345351;font-size:13px;margin-top:11px}
+.actions>*{flex-grow:1;text-align:center}
+details{border-top:1px solid var(--line);padding:13px 0 0;margin-top:15px}
+summary{cursor:pointer;font-weight:620;font-size:14px}
+details p{margin:10px 0}
+details a{display:inline-block;margin-right:13px;font-size:14px}
+footer{padding:24px 0 48px}
+footer p{max-width:95ch}
+dialog{border:none;border-radius:16px;max-width:min(580px,94%);color:var(--ink);padding:24px}
+dialog::backdrop{background:#061c21a8}
+dialog .row{margin-bottom:13px}
+dialog p{margin-bottom:15px}
+dialog input,dialog select,textarea{display:block;width:100%;font-size:15px;font-weight:400;margin-top:4px}
+textarea{min-height:150px;margin:12px 0}
+form .fields{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-bottom:18px}
+.wide{grid-column:1/-1}
+#searchLinks{display:grid;gap:8px}
+#blank{grid-column:1/-1;text-align:center;padding:44px}
+@media(max-width:700px){.toolbar label{width:calc(50% - 7px)}.hero{padding:24px 0}.top{padding:14px 0}.top button{padding:7px 10px;font-size:13px}.brand{font-size:16px}.brand svg{width:27px}.top .actions{gap:6px}.pad{padding:17px}.hero p{font-size:14px}figure{height:225px}.toolbar label:first-child{flex:1 0 100%}}
+@media print{header,.toolbar,button,.actions,#tabs{display:none}article{break-inside:avoid}#grid{display:block}figure{height:145px}figure img{object-fit:contain}}
+#filters{display:none}
+.meta{font-size:13px}.meta br{line-height:1.8}
+@media(max-width:700px){
+  .hero{padding:17px 0;gap:10px}
+  .hero h1{font-size:clamp(24px,6.8vw,32px);margin:3px 0}
+  .hero .eyebrow{font-size:10px}
+  .hero>div:last-child{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .hero p{font-size:12px}
+  .brand{font-size:15px;gap:6px}.brand svg{display:none}
+  header .top button{font-size:12px;padding:6px 8px;min-height:35px}
+  .top{gap:6px}
+  #tabs{display:grid;grid-template-columns:auto auto auto;gap:0;margin-top:8px}
+  #tabs button{padding:7px 3px;font-size:12px}
+  .count{font-size:11px;padding:2px 4px;margin-left:4px}
+  #filters{display:block;width:100%;margin:13px 0 10px}
+  #filters[aria-expanded=false]+.toolbar{display:none}
+  #context{font-size:12px;margin-bottom:12px}
+  .meta{font-size:12px}
+  figure{height:190px}
+}
+</style></head>
+<body>
+<header><div>
+<div class="top"><div class="brand"><svg viewBox="0 0 44 29" aria-hidden="true"><path d="M3 20v-6l6-2 6-8h14l7 8 5 2v6h-5m-8 0H16m-8 0H3m6-8h26M22 4v8"/><circle cx="12" cy="21" r="4"/><circle cx="32" cy="21" r="4"/></svg>Car Finder</div>
+<div class="actions"><button class="secondary" id="search">Search Facebook ↗</button><button id="add">+ Add ad</button></div></div>
+<div class="hero"><div><div class="eyebrow">30-mile radius &nbsp; / &nbsp; Local listings</div>
+<h1>Japanese cars near you</h1><p>Higher trims and quick sedans first. Target $15,000 or less, with room to stretch.</p></div>
+<div><div class="eyebrow">Reviewed Dec 28, 2026</div><p id="summary"></p></div></div></div></header>
+<main><nav id="tabs" aria-label="Listing groups"></nav>
+<button id="filters" aria-expanded="false">Filter and sort</button><div class="toolbar">
+<label class="grow">Find a car<input id="term" type="search" placeholder="Model, trim or city"></label>
+<label>Asking price<select id="price"><option value="19999">Under $20,000</option><option value="15000">$15,000 or less</option><option value="12000">$12,000 or less</option><option value="10000">$10,000 or less</option></select></label>
+<label>Distance<select id="range"><option value="30">Within 30 mi</option><option value="20">Within 20 mi</option><option value="15">Within 15 mi</option><option value="10">Within 10 mi</option></select></label>
+<label>Mileage<select id="miles"><option value="150000">Up to 150k</option><option value="125000">Up to 125k</option><option value="100000">Up to 100k</option><option value="75000">Up to 75k</option></select></label>
+<label>Body<select id="style"><option value="">Any style</option><option>Sedan</option><option value="other">Other styles</option></select></label>
+<label>Sort by<select id="sort"><option value="default">Recommended</option><option value="price">Lowest price</option><option value="miles">Lowest mileage</option><option value="distance">Closest</option><option value="seen">Newest indexed</option><option value="guide">KBB price gap</option></select></label>
+</div>
+<div id="context" role="status"></div>
+<section id="grid" aria-label="Results"></section>
+</main>
+<footer><p>Distances are approximate straight-line miles from your search center to city centers or ad map pins. Verify pickup location, availability, VIN, title, service invoices and cash price before traveling. Arrange an independent inspection.</p>
+<details><summary>Sources, ranking and refresh</summary>
+<p>Reviewed picks are ordered by price opportunity, equipment and performance with condition caveats. All title claims come from sellers or listing summaries. No title or maintenance history has been independently certified. Clean titles can still have accident history.</p>
+<p>KBB comparisons use late December 2026 US national private-party values for good condition and typical mileage. Most tables ran through Dec 27, with the 2020 Q50 through Dec 28. The 2020 Q50 badge compares the local dealer ad for VIN JN1EV7AP8LM200538. These are general benchmarks. They do not adjust for the individual car’s mileage, options, damage, modifications or seller fees. WRX uses the base sedan and IS 350 uses the general sedan table.</p>
+<p>Facebook access is indirect via <a href="https://carsearch.pro/">CarSearch.Pro</a> and <a href="https://hypercars.io/">Hypercars</a>. These indexes favor enthusiast models and can retain sold ads. Similar entries sometimes have different Facebook links. Confirm they refer to the same VIN. Reviewed ads use their original snapshot. An index date can be later than the posting date.</p>
+<p id="coverage"></p><p>Run <code>npm run refresh</code> in the project to update index matches after setup. Unreviewed matches prioritize performance and trim keywords, sedan body, budget, mileage and proximity. Body type may be inferred. Fuel economy, records and title are unknown for these matches. Saved ads stay in this browser when storage is available.</p></details>
+</footer>
+<dialog id="modal"><div class="row"><h2 id="heading"></h2><button id="close">Close</button></div><div id="content"></div></dialog>
+<script>
+/*RULES*/
+const data=/*DATA*/
+const $=id=>document.getElementById(id)
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const num=n=>n.toLocaleString('en-US')
+const money=n=>'$'+num(n)
+const date=s=>new Date(s.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
+const anchor=(url,label,cls='')=>/^https:\/\//.test(url)?'<a class="'+cls+'" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a>':''
+const tabs={
+ picks:['Marketplace','Clean titles are seller claims. Confirm by VIN. MPG is combined. KBB uses typical mileage and can overstate savings.'],
+ pending:['Check title','No clear title claim visible. Request title details before planning a visit.'],
+ other:['Other sites','Craigslist alternatives with seller-reported clean titles. Check history and fees.'],
+ avoid:['Flagged','Set aside due to a mileage issue, conflicting history, modifications or a probable sale.'],
+ inbox:['New finds','Unreviewed index results and your additions. Confirm mileage, title and cash price.'],
+ saved:['Saved','Your saved ads, including any flags. Saved locally in this browser.']
+}
+let tab='picks', saved=[], custom=[], storage=true, shown=[]
+try{
+ const db=JSON.parse(localStorage.getItem('carfinder-v1')||'{}')
+ if(Array.isArray(db.saved))saved=db.saved
+ if(Array.isArray(db.custom))custom=db.custom
+}catch{storage=false}
+function persist(){
+ try{localStorage.setItem('carfinder-v1',JSON.stringify({saved,custom}))}catch{storage=false}
+}
+const all=()=>[...data.reviewed,...custom,...data.items]
+$('summary').textContent=data.reviewed.length+' reviewed · '+data.items.length+' unreviewed'
+$('coverage').textContent='Index checked '+date(data.checked)+'. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Missing from the brand menu: '+data.missing.join(', ')+'. Search covers the first results batch per brand. It keeps ads seen in the past 30 days at the time of refresh, priced $3,000–$19,999 with 1,000–150,000 listed miles, inside 30 miles. It screens obvious salvage, deposit and project wording. Some reviewed cars came from outside this search.'
+function guide(row){
+ if(!row.guide)return ''
+ if(row.localRef)return '<span class="guide">'+money(row.localRef-row.price)+' under local ad</span>'
+ const diff=row.guide-row.price
+ return '<span class="guide '+(diff<0?'over':'')+'">'+(diff===0?'At':money(Math.abs(diff))+(diff<0?' over':' under'))+' '+(row.manual?'reference':'KBB')+'</span>'
+}
+function card(row,i){
+ const {name,url,group,city,price,photo,seen,source,clean,miles,headline,links}=row
+ const pinned=saved.includes(url)
+ const alt=group==='avoid'||group==='pending'
+ const tag=group==='avoid'?'Flagged':clean?'Clean title claimed':'Title unknown'
+ const details=Object.entries(links||{}).map(([label,href])=>anchor(href,label+' ↗')).join('')
+ const photoTag=photo && /^(https:\/\/|data:image\/)/.test(photo)?'<img referrerpolicy="no-referrer" loading="lazy" src="'+esc(photo)+'" alt="'+esc(name)+'" onerror="this.remove()">':''
+ const changed=(row.lastAsk && row.lastAsk!==price)?'<p class="note">Updated index ask '+money(row.lastAsk)+'. Review uses the earlier price.</p>':''
+ const ref=row.guide?'<p>'+ (row.manual?'Your reference':'KBB national private-party guide')+' · '+money(row.guide)+'. '+(row.manual?'':'Typical miles, good condition. No adjustment for this particular car.')+'</p>':''
+ return '<article><figure><span>'+esc(name)+'</span>'+photoTag+
+ '<span class="source">'+esc(source)+'</span><button data-pin="'+i+'" class="pin" aria-pressed="'+pinned+'">'+(pinned?'✓ Saved':'Save')+'</button></figure>'+
+ '<div class="pad"><div class="label '+(alt?'warning':'')+'">'+esc(headline)+'</div><h2>'+esc(name)+'</h2>'+
+ '<p class="meta">'+esc(city)+' ~'+num(Math.round(row.distance))+' mi · '+num(miles)+' mi'+(row.hp?'<br>'+row.hp+' hp':'')+(row.mpg?' · '+row.mpg+' mpg combined':'')+'</p>'+
+ '<div class="row"><span class="money">'+money(price)+'</span>'+guide(row)+'</div>'+changed+
+ '<div class="status">'+tag+' · '+date(seen)+'</div>'+
+ '<p class="note">'+esc(row.note)+'</p>'+
+ '<div class="actions">'+anchor(url,'Open '+source+' ↗','button')+(group!=='avoid'?'<button data-draft="'+i+'">Seller questions</button>':'')+'</div>'+
+ '<details><summary>Evidence &amp; details</summary><div class="sub"><p>'+esc(row.body)+(row.mpg?' · '+row.mpg+' mpg combined, depending on drivetrain':'')+' · Listed or first indexed '+date(seen)+(row.vin?' · VIN '+esc(row.vin):'')+'</p>'+ref+
+ (row.previous?'<p>Prior index price '+money(row.previous)+'</p>':'')+
+ (row.manual?'<button data-delete="'+i+'">Remove my ad</button>':details)+'</div></details></div></article>'
+}
+$('filters').onclick=()=>{
+ const show=$('filters').getAttribute('aria-expanded')!=='true'
+ $('filters').setAttribute('aria-expanded',String(show))
+ $('filters').textContent=show?'Hide filters':'Filter and sort'
+}
+function draw(){
+ const match=row=>row.price<=+$('price').value&&row.distance<=+$('range').value&&row.miles<=+$('miles').value&&
+  (!$('style').value||($('style').value==='Sedan')===(row.body==='Sedan'))&&
+  (row.name+' '+row.city).toLowerCase().includes($('term').value.trim().toLowerCase())
+ const rows=all().filter(match)
+ const subset=id=>rows.filter(x=>id==='saved'?saved.includes(x.url):x.group===id)
+ $('tabs').innerHTML=Object.keys(tabs).map(id=>'<button data-tab="'+id+'" aria-pressed="'+(id===tab)+'">'+tabs[id][0]+'<span class="count">'+subset(id).length+'</span></button>').join('')
+ shown=subset(tab)
+ const sort=$('sort').value
+ if(sort==='seen')shown.sort((a,b)=>b.seen.localeCompare(a.seen))
+ else if(sort==='guide')shown.sort((a,b)=>(b.guide?b.guide-b.price:-1e6)-(a.guide?a.guide-a.price:-1e6))
+ else if(sort!=='default')shown.sort((a,b)=>a[sort]-b[sort])
+ else if(tab==='inbox')shown=sortMatches(shown)
+ $('context').textContent=tabs[tab][1]+(!storage?' Browser storage is disabled. Saves last for this session only.':'')
+ $('grid').innerHTML=shown.map(card).join('')||'<div id="blank"><h2>'+(tab==='saved'&&!saved.length?'No saved listings yet':'No matches in this group')+'</h2><p>Try another tab or change your filters.</p><br><button id="reset">Reset filters</button></div>'
+}
+function reset(){
+ for(const s of document.querySelectorAll('.toolbar select'))s.selectedIndex=0
+ $('term').value='';draw()
+}
+function modal(title,content){
+ $('heading').textContent=title;$('content').innerHTML=content;$('modal').showModal()
+}
+$('close').onclick=()=>$('modal').close()
+$('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;draw()}}
+document.querySelector('.toolbar').oninput=draw
+$('grid').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return
+ if(b.id==='reset')return reset()
+ const {pin,draft,delete:remove}=b.dataset
+ if(pin!==undefined){
+   const url=shown[pin].url
+   saved=saved.includes(url)?saved.filter(x=>x!==url):[...saved,url]
+   persist();draw()
+ }else if(remove!==undefined){
+   const url=shown[remove].url
+   custom=custom.filter(x=>x.url!==url);saved=saved.filter(x=>x!==url);persist();draw()
+ }else if(draft!==undefined){
+   const r=shown[draft]
+   const msg='Hi! Is the '+r.name+' still available for '+money(r.price)+' cash? Could you send the VIN and confirm the title is clean and in your name or dealership’s name? Any damage, warning lights, repairs needed or extra fees? '+(r.ask||'Do you have service records?')+' Would you be open to an independent pre-purchase inspection?'
+   modal('Ask the seller','<p>Review the draft before sending it yourself.</p><textarea id="draft" aria-label="Draft message">'+esc(msg)+'</textarea><div class="actions"><button id="copy">Copy message</button>'+anchor(r.url,'Open ad ↗','button')+'</div>')
+   $('copy').onclick=async()=>{
+     $('draft').select()
+     try{await navigator.clipboard.writeText($('draft').value);$('copy').textContent='Copied'}
+     catch{$('copy').textContent=document.execCommand('copy')?'Copied':'Select and copy'}
+   }
+ }
+}
+$('search').onclick=()=>{
+ const terms=['Lexus IS 350 F Sport','Lexus GS 350','Infiniti Q50 3.7 Premium','Acura TLX V6 Advance','Honda Accord Touring V6','Accord 2.0T Touring','Mazda6 Grand Touring Reserve','Toyota Camry XSE V6','Subaru WRX Limited','Toyota Avalon Limited']
+ modal('Run a Marketplace search','<p>In Facebook, choose a search location and confirm the '+$('range').value+'-mile radius. Confirm the price limit as well. Facebook can reset your filters.</p><div id="searchLinks">'+terms.map(t=>anchor('https://www.facebook.com/marketplace/atlanta/search/?'+new URLSearchParams({query:t,maxPrice:$('price').value,radius:$('range').value,sortBy:'creation_time_descend'}),t+' ↗','button')).join('')+'</div>')
+}
+$('add').onclick=()=>{
+ modal('Add a Facebook ad','<p>Use the full Marketplace item link. This stays in your browser and goes to New finds.</p><form id="manual"><div class="fields">'+
+  '<label class="wide">Facebook link<input type="url" name="url" required placeholder="https://www.facebook.com/marketplace/item/…"></label>'+
+  '<label class="wide">Year, make, model and trim<input name="car" maxlength="95" required placeholder="2016 Honda Accord Touring"></label>'+
+  '<label>Price ($)<input name="cash" type="number" min="1" max="19999" required></label>'+
+  '<label>Odometer (mi)<input name="odo" type="number" min="1" max="150000" required></label>'+
+  '<label>City<input name="town" required maxlength="44"></label><label>Miles away<input name="dist" type="number" min="0" max="30" step="0.1" required></label>'+
+  '<label>Body<select name="body"><option>Sedan</option><option>Other</option><option>Unknown</option></select></label>'+
+  '<label>Title<select name="title"><option value="">Unknown</option><option value="clean">Claimed clean</option></select></label>'+
+  '<label class="wide">Comparable price ($), optional<input name="comp" type="number" min="1" max="99999"></label>'+
+  '</div><p role="alert" id="error"></p><button class="primary">Save to New finds</button></form>')
+ $('manual').onsubmit=e=>{
+  e.preventDefault()
+  const v=Object.fromEntries(new FormData(e.target)),url=facebookLink(v.url)
+  const err=msg=>$('error').textContent=msg
+  if(!url)return err('Paste a full facebook.com/marketplace/item/ link.')
+  if(!japanese.test(v.car)||redFlag.test(v.car))return err('Enter a Japanese make and a running car with no title brands.')
+  if(all().some(r=>r.url===url||r.links?.['Other FB link']===url))return err('This ad is already in the finder.')
+  custom.unshift({name:v.car.trim(),city:v.town.trim(),url,body:v.body,source:'Facebook',group:'inbox',price:+v.cash,guide:+v.comp||null,
+   miles:+v.odo,distance:+v.dist,clean:v.title==='clean',manual:true,seen:new Date().toISOString().slice(0,10),headline:'Your addition',note:'Entered locally. Verify records and ask for the full cash price.'})
+  persist();$('modal').close();tab='inbox';reset();$('sort').value='seen';draw()
+ }
+}
+draw()
+</script></body></html>
