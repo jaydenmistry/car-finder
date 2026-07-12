@@ -27,4 +27,4 @@ export async function build(){
   await writeFile(tmp,html)
   await rename(tmp,'index.html')
 }
-if (import.meta.url===pathToFileURL(process.argv[1]).href) await build()
+if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) await build()
