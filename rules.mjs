@@ -30,7 +30,7 @@ export function reasons(row) {
   const value=reference ? clamp((reference-row.price)/reference*75,-16,row.localRef||row.manual?16:8) :
     ({EXCELLENT:9,GREAT:5,FAIR:0,HIGH:-12}[row.rating]||0)
   const factors={
-    Sedan:row.body==='Sedan'?12:0,'Power':strong?12:0,'Higher trim':trim?13:0,
+    Sedan:row.body==='Sedan'?12:0,'Power':strong?12:0,'300+ hp':row.hp>=300?6:0,'Modified':row.modified?-13:0,'Higher trim':trim?13:0,
     Lexus:/\blexus\b/i.test(row.name)?9:0,'Accord Touring 2.0T':target?9:0,
     'Model year':clamp((year-2010)*1.8,0,20),'Lower mileage':clamp((150000-row.miles)/4000,0,25),
     'Price comparison':value,'Budget':clamp((15000-row.price)/800,-7,6),
@@ -67,4 +67,11 @@ export function screen(item,now=Date.now()){
 
 export function sortMatches(rows) {
   return [...rows].sort((a,b)=>priority(b)-priority(a) || a.miles-b.miles || a.price-b.price)
+}
+
+export function shortlist(row){
+  if(!row.track || !row.clean || row.inactive || row.group==='avoid' ||
+    row.body!=='Sedan' || row.damage || row.accidents>0 || row.rating==='HIGH' ||
+    row.modified || (row.mpg && parseInt(row.mpg)<=15))return false
+  return priority(row)>=60 && reasons(row).some(([k])=>k==='Power'||k==='Higher trim')
 }

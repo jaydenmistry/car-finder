@@ -85,7 +85,8 @@
     },
     "file": "photos/29470053065985794.webp",
     "localRef": 11832,
-    "mpg": "22–23"
+    "mpg": "22–23",
+    "modified": true
   },
   {
     "name": "2017 Lexus IS 200t F Sport",
@@ -432,7 +433,8 @@
       "CARFAX": "https://www.carfax.com/Used-Infiniti-M37-Atlanta-GA_w357_c16158"
     },
     "vin": "JN1BY1AP3DM511917",
-    "file": "photos/fiuXHzpeM6XDpX3rMJfM4f.jpg"
+    "file": "photos/fiuXHzpeM6XDpX3rMJfM4f.jpg",
+    "damage": true
   },
   {
     "name": "2017 Infiniti Q50 3.0t Premium",
@@ -456,7 +458,8 @@
       "CARFAX": "https://www.carfax.com/Used-Infiniti-Q50-Athens-GA_w334_c24973"
     },
     "vin": "JN1EV7AP2HM738210",
-    "file": "photos/qBiWvR8yrs99LEpgYyAbhH.jpg"
+    "file": "photos/qBiWvR8yrs99LEpgYyAbhH.jpg",
+    "damage": true
   },
   {
     "name": "2015 Acura TLX Tech",
