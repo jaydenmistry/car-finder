@@ -1,0 +1,52 @@
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { build, snapshot } from './build.mjs'
+import { readOr } from './track.mjs'
+
+process.chdir(fileURLToPath(new URL('.',import.meta.url)))
+const port=Number(process.env.CAR_FINDER_PORT||8426)
+const hour=3600000
+let lastAttempt=0, busy=false, failed=false
+await build()
+const initial=await readOr('tracking.json',{})
+lastAttempt=Date.parse(initial.updated)||0
+
+function check(){
+  if(busy || (Date.now()-lastAttempt<60000))return false
+  busy=true
+  lastAttempt=Date.now()
+  const child=spawn(process.execPath,['refresh.mjs'],{stdio:'inherit',timeout:300000})
+  child.on('error',err=>console.error('Check failed',err.message))
+  child.on('close',code=>{busy=false;failed=code!==0;console.log('Check completed',new Date().toISOString(),code)})
+  return true
+}
+const server=createServer(async (req,res)=>{
+  const send=(code,body,type='application/json')=>{
+    res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',
+      'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'})
+    res.end(type==='application/json'?JSON.stringify(body):body)
+  }
+  if(!['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host))return send(403,{})
+  try{
+    if(req.url==='/refresh' && req.method==='POST'){
+      if(req.headers.origin!=='http://'+req.headers.host || req.headers['x-car-finder']!=='refresh')return send(403,{})
+      return send(200,{started:check()})
+    }
+    if(req.method!=='GET')return send(405,{})
+    if(req.url==='/'||req.url==='/index.html')return send(200,await readFile('index.html'),'text/html')
+    if(req.url==='/data')return send(200,await snapshot())
+    if(req.url==='/status'){
+      const state=await readOr('tracking.json',{})
+      return send(200,{busy,failed,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
+    }
+    send(404,{})
+  }catch(e){console.error(e.message);send(503,{error:'Unable to read dashboard data'})}
+})
+server.listen(port,'127.0.0.1',()=>{
+  console.log('Car Finder listening on http://127.0.0.1:'+port)
+  function schedule(){if(Date.now()-lastAttempt>=hour)check()}
+  schedule()
+  setInterval(schedule,15000)
+})

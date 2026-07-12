@@ -6,8 +6,13 @@
     "refresh": "node refresh.mjs",
     "build": "node build.mjs",
     "test": "node --test finder.test.mjs",
-    "test:browser": "node browser-test.mjs"
+    "test:browser": "node browser-test.mjs",
+    "start": "node server.mjs"
   },
-  "dependencies": { "playwright": "1.66.1" },
-  "engines": { "node": ">=20" }
+  "dependencies": {
+    "playwright": "1.66.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }
