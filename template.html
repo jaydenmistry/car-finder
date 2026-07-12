@@ -94,52 +94,113 @@ form .fields{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-bottom:1
   .meta{font-size:12px}
   figure{height:190px}
 }
+.hero{padding:21px 0}
+h1{font-size:clamp(28px,3.1vw,42px)}
+#sync{font-size:13px;font-weight:500;padding:6px 12px;min-height:32px}
+#sync:disabled{opacity:.66;cursor:wait}
+#run{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#health{font-size:13px;line-height:1.7;color:#c1dbd4}
+#summary{font-size:14px;font-weight:650}
+#stats{display:grid;gap:12px;grid-template-columns:repeat(4,1fr);padding:0 0 20px}
+#stats button{background:#204449;color:#e5f2ee;display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:0 8px;padding:13px 18px;border:1px solid #416064;border-radius:12px}
+#stats button[aria-pressed=true]{color:#102f34;background:#b6f1d5;border-color:#b6f1d5}
+#stats b{grid-row:span 2;grid-column:2;font-size:30px;font-weight:600;letter-spacing:-.8px}
+#stats small{font-weight:400;opacity:.85}
+#tabs{flex-wrap:wrap;gap:1px;margin-top:4px}
+#tabs button{padding:12px 11px}
+.toolbar{margin:16px 0}
+.toolbar .grow{min-width:150px}
+#context{margin-bottom:11px}
+.status{font-size:12px}
+.pulse{font-size:13px;margin:6px 0;color:var(--accent);font-weight:700}
+.warn{color:#905108}
+#compare{overflow:auto;margin-bottom:15px}
+#compare table{font-size:14px;border-collapse:collapse;width:100%;background:white}
+#compare caption{text-align:left;padding:8px 0;font-weight:650}
+#compare td,#compare th{text-align:left;border:1px solid var(--line);padding:10px 12px;white-space:nowrap}
+#compare th{background:#e1ede7}
+#compare td:first-child{font-weight:600}
+#compare .diff{color:var(--accent)}
+.pad details{overflow-wrap:anywhere}
+#updates{padding-top:10px;color:#fddeb5;font-size:13px}
+#updates:empty{display:none}
+.timeline{margin:7px 0;padding:5px 0;list-style:none}
+.timeline li{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)}
+@media(max-width:960px){
+ #stats button{padding:9px;gap:0 3px;font-size:13px}
+ #stats b{font-size:23px}
+ #stats small{font-size:11px}
+ .hero{gap:10px}
+}
+@media(max-width:700px){
+ #stats{grid-template-columns:1fr 1fr;gap:6px;padding-bottom:11px}
+ #stats button{padding:7px 10px}
+ #stats b{font-size:22px}
+ #stats small{font-size:10px}
+ #tabs{grid-template-columns:repeat(3,1fr)}
+ #tabs button{font-size:11.5px;padding:7px 2px}
+ .hero{padding:13px 0}
+ #run{gap:8px;justify-content:space-between;width:100%}
+ #summary,#health{font-size:11px}
+ #sync{font-size:12px}
+ .hero p{font-size:12px}
+}
 </style></head>
 <body>
 <header><div>
 <div class="top"><div class="brand"><svg viewBox="0 0 44 29" aria-hidden="true"><path d="M3 20v-6l6-2 6-8h14l7 8 5 2v6h-5m-8 0H16m-8 0H3m6-8h26M22 4v8"/><circle cx="12" cy="21" r="4"/><circle cx="32" cy="21" r="4"/></svg>Car Finder</div>
 <div class="actions"><button class="secondary" id="search">Search Facebook ↗</button><button id="add">+ Add ad</button></div></div>
 <div class="hero"><div><div class="eyebrow">30-mile radius &nbsp; / &nbsp; Local listings</div>
-<h1>Japanese cars near you</h1><p>Higher trims and quick sedans first. Target $15,000 or less, with room to stretch.</p></div>
-<div><div class="eyebrow">Reviewed Dec 28, 2026</div><p id="summary"></p></div></div></div></header>
+<h1>Japanese car watch</h1><p>Quick sedans · Higher trims · Lexus and Accord Touring 2.0T</p></div>
+<div id="run"><div><p id="summary"></p><p id="health">Snapshot · Open the local dashboard for hourly checks</p></div><button class="secondary" id="sync" hidden>Check now</button></div></div>
+<div id="stats" aria-label="Watchlist views"></div><div id="updates" role="status"></div></div></header>
 <main><nav id="tabs" aria-label="Listing groups"></nav>
 <button id="filters" aria-expanded="false">Filter and sort</button><div class="toolbar">
 <label class="grow">Find a car<input id="term" type="search" placeholder="Model, trim or city"></label>
 <label>Asking price<select id="price"><option value="19999">Under $20,000</option><option value="15000">$15,000 or less</option><option value="12000">$12,000 or less</option><option value="10000">$10,000 or less</option></select></label>
 <label>Distance<select id="range"><option value="30">Within 30 mi</option><option value="20">Within 20 mi</option><option value="15">Within 15 mi</option><option value="10">Within 10 mi</option></select></label>
 <label>Mileage<select id="miles"><option value="150000">Up to 150k</option><option value="125000">Up to 125k</option><option value="100000">Up to 100k</option><option value="75000">Up to 75k</option></select></label>
+<label>History<select id="history"><option value="">All reports</option><option value="clean">Clean title</option><option value="clear">No reports of damage</option></select></label>
 <label>Body<select id="style"><option value="">Any style</option><option>Sedan</option><option value="other">Other styles</option></select></label>
-<label>Sort by<select id="sort"><option value="default">Recommended</option><option value="price">Lowest price</option><option value="miles">Lowest mileage</option><option value="distance">Closest</option><option value="seen">Newest indexed</option><option value="guide">KBB price gap</option></select></label>
+<label>Sort by<select id="sort"><option value="default">Recommended</option><option value="price">Lowest price</option><option value="miles">Lowest mileage</option><option value="distance">Closest</option><option value="seen">Newest indexed</option><option value="cuts">Largest cut</option><option value="guide">KBB price gap</option></select></label>
 </div>
 <div id="context" role="status"></div>
-<section id="grid" aria-label="Results"></section>
+<div id="compare"></div><section id="grid" aria-label="Results"></section>
 </main>
 <footer><p>Distances are approximate straight-line miles from your search center to city centers or ad map pins. Verify pickup location, availability, VIN, title, service invoices and cash price before traveling. Arrange an independent inspection.</p>
 <details><summary>Sources, ranking and refresh</summary>
-<p>Reviewed picks are ordered by price opportunity, equipment and performance with condition caveats. All title claims come from sellers or listing summaries. No title or maintenance history has been independently certified. Clean titles can still have accident history.</p>
+<p>Preference order favors newer, lower-mileage cars, higher trims, performance, Lexus and the Accord Touring 2.0T. Mileage can outweigh an $18,000 versus $14,000 asking price. The shortlist requires a reported clean title, a sedan, a trim or performance match, and no known damage or risk flag. Confirm service history, especially over 100k miles. All title claims come from sellers or listing summaries. No title or maintenance history has been independently certified. Clean titles can still have accident history.</p>
 <p>KBB comparisons use late December 2026 US national private-party values for good condition and typical mileage. Most tables ran through Dec 27, with the 2020 Q50 through Dec 28. The 2020 Q50 badge compares the local dealer ad for VIN JN1EV7AP8LM200538. These are general benchmarks. They do not adjust for the individual car’s mileage, options, damage, modifications or seller fees. WRX uses the base sedan and IS 350 uses the general sedan table.</p>
-<p>Facebook access is indirect via <a href="https://carsearch.pro/">CarSearch.Pro</a> and <a href="https://hypercars.io/">Hypercars</a>. These indexes favor enthusiast models and can retain sold ads. Similar entries sometimes have different Facebook links. Confirm they refer to the same VIN. Reviewed ads use their original snapshot. An index date can be later than the posting date.</p>
-<p id="coverage"></p><p>Run <code>npm run refresh</code> in the project to update index matches after setup. Unreviewed matches prioritize performance and trim keywords, sedan body, budget, mileage and proximity. Body type may be inferred. Fuel economy, records and title are unknown for these matches. Saved ads stay in this browser when storage is available.</p></details>
+<p>Facebook access is indirect via <a href="https://carsearch.pro/">CarSearch.Pro</a> and <a href="https://hypercars.io/">Hypercars</a>. These indexes favor enthusiast models and can retain sold ads. Similar entries sometimes have different Facebook links. Confirm they refer to the same VIN. Reviewed notes are from Dec 28, 2026. Prices update when the same URL is tracked. Snapshot-only cars stay in their original tabs. An index date can be later than the posting date.</p>
+<p id="coverage"></p><p id="pages"></p><p>Run <code>npm run refresh</code> in the project to update index matches after setup. Unreviewed matches prioritize performance and trim keywords, sedan body, budget, mileage and proximity. Body type may be inferred. Fuel economy, records and title are unknown for these matches. Saved ads stay in this browser when storage is available.</p></details>
 </footer>
 <dialog id="modal"><div class="row"><h2 id="heading"></h2><button id="close">Close</button></div><div id="content"></div></dialog>
 <script>
 /*RULES*/
-const data=/*DATA*/
+let data=/*DATA*/
 const $=id=>document.getElementById(id)
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const num=n=>n.toLocaleString('en-US')
 const money=n=>'$'+num(n)
 const date=s=>new Date(s.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
 const anchor=(url,label,cls='')=>/^https:\/\//.test(url)?'<a class="'+cls+'" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a>':''
-const tabs={
- picks:['Marketplace','Clean titles are seller claims. Confirm by VIN. MPG is combined. KBB uses typical mileage and can overstate savings.'],
- pending:['Check title','No clear title claim visible. Request title details before planning a visit.'],
- other:['Other sites','Craigslist alternatives with seller-reported clean titles. Check history and fees.'],
- avoid:['Flagged','Set aside due to a mileage issue, conflicting history, modifications or a probable sale.'],
- inbox:['New finds','Unreviewed index results and your additions. Confirm mileage, title and cash price.'],
- saved:['Saved','Your saved ads, including any flags. Saved locally in this browser.']
+const stats={
+ best:['Shortlist','Good fit','Tracked sedans with a clean-title claim, strong performance or trim, and no flagged history. Verify service records and condition before buying.'],
+ fresh:['New this week','First discovered','First observed in the last seven days, excluding the starting inventory. This includes unverified titles.'],
+ drops:['Price drops','Last seven days','Latest observed cut on each listing in the past seven days. Different prices across websites are never counted as cuts.'],
+ saved:['Saved','Compare side by side','Saved on this browser. Select Save on two or more cars to compare them here.']
 }
-let tab='picks', saved=[], custom=[], storage=true, shown=[]
+const tabs={
+ picks:['Marketplace','Reviewed Facebook leads with seller-reported clean titles. Check the date and confirm availability.'],
+ inbox:['Unreviewed','Facebook index matches and your additions. Verify the title, service records, exact mileage and cash price.'],
+ dealer:['Dealers','Public TrueCar listings reporting clean titles. Accident data can differ across sources.'],
+ pending:['Check title','No clear title claim in the ad preview. Request the VIN first.'],
+ other:['Other sites','Craigslist snapshot from Dec 28, 2026. Check current availability.'],
+ avoid:['Flagged','Possible mileage conflict, modifications, prior damage or sale.'],
+ past:['Missing','Absent from the last search or unchecked for over 24 hours. A missing result can be a search change, not a sale.']
+}
+const stamp=s=>s?new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'never'
+let tab='best', saved=[], custom=[], storage=true, shown=[]
 try{
  const db=JSON.parse(localStorage.getItem('carfinder-v1')||'{}')
  if(Array.isArray(db.saved))saved=db.saved
@@ -148,12 +209,61 @@ try{
 function persist(){
  try{localStorage.setItem('carfinder-v1',JSON.stringify({saved,custom}))}catch{storage=false}
 }
-const all=()=>[...data.reviewed,...custom,...data.items]
-$('summary').textContent=data.reviewed.length+' reviewed · '+data.items.length+' unreviewed'
-$('coverage').textContent='Index checked '+date(data.checked)+'. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Missing from the brand menu: '+data.missing.join(', ')+'. Search covers the first results batch per brand. It keeps ads seen in the past 30 days at the time of refresh, priced $3,000–$19,999 with 1,000–150,000 listed miles, inside 30 miles. It screens obvious salvage, deposit and project wording. Some reviewed cars came from outside this search.'
+const all=()=>[...data.rows,...custom.filter(c=>!data.rows.some(x=>x.url===c.url))]
+function coverage(){
+ const failures=data.pages.filter(p=>p.error).map(p=>p.key)
+ $('updates').textContent=[data.error,failures.length?'Dealer check failed for '+failures.join(', ')+'. Prior results retained.':''].filter(Boolean).join(' ')
+ $('summary').textContent=data.rows.filter(r=>r.track&&!r.inactive).length+' tracked · Checked '+stamp(data.updated)+' ET'
+ $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. TrueCar searches rotate by model. Each check reads one batch per search. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 30 miles. Source checks can miss cars.'
+ $('pages').textContent=data.pages.map(p=>p.key+' · '+stamp(p.checked)+' ET').join('   /   ')
+}
+async function poll(){
+ if(location.protocol!=='http:')return
+ try{
+   const response=await fetch('/status',{cache:'no-store'})
+   if(!response.ok)throw Error()
+   const status=await response.json()
+   if(status.updated!==data.updated){
+     const updated=await fetch('/data',{cache:'no-store'})
+     if(!updated.ok)throw Error()
+     data=await updated.json()
+     coverage();draw()
+   }
+   $('sync').disabled=status.busy || Date.now()<status.ready
+   $('health').textContent=status.busy?'Checking sources…':(status.failed?'Check incomplete · ':'')+'Hourly · Next '+stamp(status.next)+' ET'
+ }catch{
+   $('health').textContent='Tracker offline · Last saved results'
+   $('sync').disabled=true
+ }
+}
+$('sync').onclick=async()=>{
+ $('sync').disabled=true
+ try{await fetch('/refresh',{method:'POST',headers:{'X-Car-Finder':'refresh'}})}finally{await poll()}
+}
+if(location.protocol==='http:'){
+ $('sync').hidden=false
+ setInterval(poll,15000);poll()
+ window.addEventListener('focus',poll)
+}
+coverage()
+function historyText(row){
+ const t=row.track
+ if(!t)return '<p>Snapshot only. This ad is outside the automatic feed.</p>'
+ return '<p>Tracking since '+stamp(t.first)+' ET · Last seen '+stamp(t.last)+' ET</p><ol class="timeline">'+t.prices.map((v,i)=>{
+ const delta=i?v.price-t.prices[i-1].price:0
+ return '<li><span>'+stamp(v.at)+' ET</span><strong>'+money(v.price)+(delta?' ('+(delta>0?'+':'−')+money(Math.abs(delta))+')':'')+'</strong></li>'
+ }).join('')+'</ol>'
+}
+function comparison(){
+ const ref=shown[0]
+ const diff=(n,format)=>!n?'—':(n>0?'+':'−')+format(Math.abs(n))
+ return '<table><caption>Compared with the first car in your current sort order</caption><thead><tr><th>Car</th><th>Ask</th><th>Difference</th><th>Mileage</th><th>Difference</th><th>Title</th><th>Last seen</th></tr></thead><tbody>'+
+ shown.map(r=>'<tr><td>'+anchor(r.url,r.name)+'</td><td>'+money(r.price)+'</td><td class="diff">'+diff(r.price-ref.price,money)+'</td><td>'+num(r.miles)+'</td><td class="diff">'+diff(r.miles-ref.miles,num)+'</td><td>'+(r.group==='avoid'?'Flagged':r.clean?'Reported clean':'Unknown')+'</td><td>'+stamp(r.track?.last)+'</td></tr>').join('')+'</tbody></table>'
+}
 function guide(row){
+ if(row.drop)return '<span class="guide">↓ '+money(row.drop)+' this week</span>'
  if(!row.guide)return ''
- if(row.localRef)return '<span class="guide">'+money(row.localRef-row.price)+' under local ad</span>'
+ if(row.localRef)return '<span class="guide">'+money(Math.abs(row.localRef-row.price))+(row.price<=row.localRef?' under':' over')+' local ad</span>'
  const diff=row.guide-row.price
  return '<span class="guide '+(diff<0?'over':'')+'">'+(diff===0?'At':money(Math.abs(diff))+(diff<0?' over':' under'))+' '+(row.manual?'reference':'KBB')+'</span>'
 }
@@ -161,20 +271,24 @@ function card(row,i){
  const {name,url,group,city,price,photo,seen,source,clean,miles,headline,links}=row
  const pinned=saved.includes(url)
  const alt=group==='avoid'||group==='pending'
- const tag=group==='avoid'?'Flagged':clean?'Clean title claimed':'Title unknown'
+ const tag=group==='avoid'?'Flagged':clean?'Clean title reported':'Title unknown'
  const details=Object.entries(links||{}).map(([label,href])=>anchor(href,label+' ↗')).join('')
  const photoTag=photo && /^(https:\/\/|data:image\/)/.test(photo)?'<img referrerpolicy="no-referrer" loading="lazy" src="'+esc(photo)+'" alt="'+esc(name)+'" onerror="this.remove()">':''
- const changed=(row.lastAsk && row.lastAsk!==price)?'<p class="note">Updated index ask '+money(row.lastAsk)+'. Review uses the earlier price.</p>':''
+ const changed=(row.reviewPrice && row.reviewPrice!==price)?'<p class="pulse">Review price '+money(row.reviewPrice)+'</p>':''
+ const stateText=row.inactive?'Missing from recent checks':row.track?(row.fresh?'New · ':'')+'Seen '+stamp(row.track.last)+' ET':row.manual?'Manual entry':'Snapshot only'
+ const warning=(row.accidents>0||row.damage)?'Damage or accident reported':miles>=100000?'Ask for service invoices':''
  const ref=row.guide?'<p>'+ (row.manual?'Your reference':'KBB national private-party guide')+' · '+money(row.guide)+'. '+(row.manual?'':'Typical miles, good condition. No adjustment for this particular car.')+'</p>':''
  return '<article><figure><span>'+esc(name)+'</span>'+photoTag+
  '<span class="source">'+esc(source)+'</span><button data-pin="'+i+'" class="pin" aria-pressed="'+pinned+'">'+(pinned?'✓ Saved':'Save')+'</button></figure>'+
  '<div class="pad"><div class="label '+(alt?'warning':'')+'">'+esc(headline)+'</div><h2>'+esc(name)+'</h2>'+
  '<p class="meta">'+esc(city)+' ~'+num(Math.round(row.distance))+' mi · '+num(miles)+' mi'+(row.hp?'<br>'+row.hp+' hp':'')+(row.mpg?' · '+row.mpg+' mpg combined':'')+'</p>'+
  '<div class="row"><span class="money">'+money(price)+'</span>'+guide(row)+'</div>'+changed+
- '<div class="status">'+tag+' · '+date(seen)+'</div>'+
+ '<div class="status">'+tag+' · '+stateText+'</div>'+
+ (warning?'<div class="sub warn">'+warning+'</div>':'')+
  '<p class="note">'+esc(row.note)+'</p>'+
  '<div class="actions">'+anchor(url,'Open '+source+' ↗','button')+(group!=='avoid'?'<button data-draft="'+i+'">Seller questions</button>':'')+'</div>'+
- '<details><summary>Evidence &amp; details</summary><div class="sub"><p>'+esc(row.body)+(row.mpg?' · '+row.mpg+' mpg combined, depending on drivetrain':'')+' · Listed or first indexed '+date(seen)+(row.vin?' · VIN '+esc(row.vin):'')+'</p>'+ref+
+ '<details><summary>Price history &amp; details</summary><div class="sub"><p>'+esc(row.body)+(row.mpg?' · '+row.mpg+' mpg combined, depending on drivetrain':'')+' · Listed or first indexed '+date(seen)+(row.vin?' · VIN '+esc(row.vin):'')+'</p>'+ref+historyText(row)+
+ '<p>Fit factors · '+esc(reasons(row).map(([k,n])=>k+' '+(n>0?'+':'')+n).join(' · '))+'</p>'+
  (row.previous?'<p>Prior index price '+money(row.previous)+'</p>':'')+
  (row.manual?'<button data-delete="'+i+'">Remove my ad</button>':details)+'</div></details></div></article>'
 }
@@ -184,20 +298,35 @@ $('filters').onclick=()=>{
  $('filters').textContent=show?'Hide filters':'Filter and sort'
 }
 function draw(){
- const match=row=>row.price<=+$('price').value&&row.distance<=+$('range').value&&row.miles<=+$('miles').value&&
+ const match=row=>
+  (!$('history').value || (row.clean && ($('history').value==='clean'||(row.accidents===0&&!row.damage)))) &&
+  row.price<=+$('price').value&&row.distance<=+$('range').value&&row.miles<=+$('miles').value&&
   (!$('style').value||($('style').value==='Sedan')===(row.body==='Sedan'))&&
   (row.name+' '+row.city).toLowerCase().includes($('term').value.trim().toLowerCase())
  const rows=all().filter(match)
- const subset=id=>rows.filter(x=>id==='saved'?saved.includes(x.url):x.group===id)
- $('tabs').innerHTML=Object.keys(tabs).map(id=>'<button data-tab="'+id+'" aria-pressed="'+(id===tab)+'">'+tabs[id][0]+'<span class="count">'+subset(id).length+'</span></button>').join('')
+ const subset=id=>rows.filter(x=>{
+   if(id==='saved')return saved.includes(x.url)
+   if(id==='past')return x.inactive
+   if(x.inactive)return false
+   if(id==='best')return shortlist(x)
+   if(id==='fresh'||id==='drops')return x.group!=='avoid' && (id==='fresh'?x.fresh:x.drop)
+   return x.group===id
+ })
+ const attr=id=>'data-tab="'+id+'" aria-pressed="'+(id===tab)+'"'
+ $('stats').innerHTML=Object.keys(stats).map(id=>'<button '+attr(id)+'><span>'+stats[id][0]+'</span><b>'+subset(id).length+'</b><small>'+stats[id][1]+'</small></button>').join('')
+ $('tabs').innerHTML=Object.keys(tabs).map(id=>'<button '+attr(id)+'>'+tabs[id][0]+'<span class="count">'+subset(id).length+'</span></button>').join('')
  shown=subset(tab)
  const sort=$('sort').value
  if(sort==='seen')shown.sort((a,b)=>b.seen.localeCompare(a.seen))
  else if(sort==='guide')shown.sort((a,b)=>(b.guide?b.guide-b.price:-1e6)-(a.guide?a.guide-a.price:-1e6))
+ else if(sort==='cuts'||(tab==='drops'&&sort==='default'))shown.sort((a,b)=>(b.drop||0)-(a.drop||0))
  else if(sort!=='default')shown.sort((a,b)=>a[sort]-b[sort])
- else if(tab==='inbox')shown=sortMatches(shown)
- $('context').textContent=tabs[tab][1]+(!storage?' Browser storage is disabled. Saves last for this session only.':'')
- $('grid').innerHTML=shown.map(card).join('')||'<div id="blank"><h2>'+(tab==='saved'&&!saved.length?'No saved listings yet':'No matches in this group')+'</h2><p>Try another tab or change your filters.</p><br><button id="reset">Reset filters</button></div>'
+ else if(tab==='fresh')shown.sort((a,b)=>b.track.first.localeCompare(a.track.first))
+ else shown=sortMatches(shown)
+ $('context').textContent=(stats[tab]?.[2]||tabs[tab][1])+(!storage?' Browser storage is disabled. Saves last for this session only.':'')
+ $('compare').innerHTML=tab==='saved'&&shown.length>=2?comparison():''
+ const empty={drops:'No recent price cuts match',fresh:'No new listings match',past:'No missing listings',best:'No current shortlist matches',saved:'No saved listings match'}
+ $('grid').innerHTML=shown.map(card).join('')||'<div id="blank"><h2>'+(empty[tab]||'No matches in this group')+'</h2><p>'+(tab==='drops'?'Each price change is recorded from the first observed ask.':tab==='saved'?'Select Save on a listing to compare it here.':'Try another tab or change your filters.')+'</p><br><button id="reset">Reset filters</button></div>'
 }
 function reset(){
  for(const s of document.querySelectorAll('.toolbar select'))s.selectedIndex=0
@@ -207,7 +336,7 @@ function modal(title,content){
  $('heading').textContent=title;$('content').innerHTML=content;$('modal').showModal()
 }
 $('close').onclick=()=>$('modal').close()
-$('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;draw()}}
+$('stats').onclick=$('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;draw()}}
 document.querySelector('.toolbar').oninput=draw
 $('grid').onclick=e=>{
  const b=e.target.closest('button');if(!b)return
@@ -232,20 +361,21 @@ $('grid').onclick=e=>{
  }
 }
 $('search').onclick=()=>{
- const terms=['Lexus IS 350 F Sport','Lexus GS 350','Infiniti Q50 3.7 Premium','Acura TLX V6 Advance','Honda Accord Touring V6','Accord 2.0T Touring','Mazda6 Grand Touring Reserve','Toyota Camry XSE V6','Subaru WRX Limited','Toyota Avalon Limited']
+ const terms=['Honda Accord Touring 2.0T','Lexus IS 350 F Sport','Lexus GS 350','Infiniti Q50 3.7 Premium','Acura TLX V6 Advance','Honda Accord Touring V6','Accord 2.0T Touring','Mazda6 Grand Touring Reserve','Toyota Camry XSE V6','Subaru WRX Limited','Toyota Avalon Limited']
  modal('Run a Marketplace search','<p>In Facebook, choose a search location and confirm the '+$('range').value+'-mile radius. Confirm the price limit as well. Facebook can reset your filters.</p><div id="searchLinks">'+terms.map(t=>anchor('https://www.facebook.com/marketplace/atlanta/search/?'+new URLSearchParams({query:t,maxPrice:$('price').value,radius:$('range').value,sortBy:'creation_time_descend'}),t+' ↗','button')).join('')+'</div>')
 }
 $('add').onclick=()=>{
- modal('Add a Facebook ad','<p>Use the full Marketplace item link. This stays in your browser and goes to New finds.</p><form id="manual"><div class="fields">'+
+ modal('Add a Facebook ad','<p>Use the full Marketplace item link. This stays in your browser and goes to Unreviewed.</p><form id="manual"><div class="fields">'+
   '<label class="wide">Facebook link<input type="url" name="url" required placeholder="https://www.facebook.com/marketplace/item/…"></label>'+
   '<label class="wide">Year, make, model and trim<input name="car" maxlength="95" required placeholder="2016 Honda Accord Touring"></label>'+
   '<label>Price ($)<input name="cash" type="number" min="1" max="19999" required></label>'+
   '<label>Odometer (mi)<input name="odo" type="number" min="1" max="150000" required></label>'+
   '<label>City<input name="town" required maxlength="44"></label><label>Miles away<input name="dist" type="number" min="0" max="30" step="0.1" required></label>'+
-  '<label>Body<select name="body"><option>Sedan</option><option>Other</option><option>Unknown</option></select></label>'+
+  '<label>History<select id="history"><option value="">All reports</option><option value="clean">Clean title</option><option value="clear">No reports of damage</option></select></label>
+<label>Body<select name="body"><option>Sedan</option><option>Other</option><option>Unknown</option></select></label>'+
   '<label>Title<select name="title"><option value="">Unknown</option><option value="clean">Claimed clean</option></select></label>'+
   '<label class="wide">Comparable price ($), optional<input name="comp" type="number" min="1" max="99999"></label>'+
-  '</div><p role="alert" id="error"></p><button class="primary">Save to New finds</button></form>')
+  '</div><p role="alert" id="error"></p><button class="primary">Add to Unreviewed</button></form>')
  $('manual').onsubmit=e=>{
   e.preventDefault()
   const v=Object.fromEntries(new FormData(e.target)),url=facebookLink(v.url)
