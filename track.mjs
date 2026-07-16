@@ -38,6 +38,7 @@ export function advance(old,feed,dealers,now=new Date().toISOString()){
 }
 
 const vinNotes={
+  '4T1BK1EB2EU109851':['History conflict. CARFAX reported a minor accident and 16 service records. Its Dec 28 ask was $16,377 with fees.','https://www.carfax.com/Used-Toyota-Avalon-Lawrenceville-GA_w629_c17277',true,true],
   '4T1BZ1FB9KU006657':['Minor damage reported by CARFAX, 7 service records. CARFAX showed $18,598 with fees on Dec 28. Ask for the repair records and a written quote.','https://www.carfax.com/Used-Toyota-Avalon-Marietta-GA_w629_c24810',true],
   'JTHBE1BL0D5027701':['CARFAX reported minor damage, 24 service records and a Premium package.','https://www.carfax.com/Used-Lexus-GS-Lawrenceville-GA_w415_c17277',true],
   '19UUB2F51JA001584':['CARFAX listed 21 service records and no reported accident or damage on Dec 28.','https://www.carfax.com/Used-Acura-TLX-Chattanooga-TN_w5_c10234',false],
@@ -54,6 +55,7 @@ export function view(state,reviewed){
     const row=review? {...review,price:r.row.price,reviewPrice:review.price,snapshot:false} : {...r.row}
     if(!review && row.source==='TrueCar'){
       row.note=row.note.replace(/ · Unknown/g,'')
+      if(row.city==='Lawreneville')row.city='Lawrenceville'
       const info=vinNotes[row.vin]
       if(info){
         const [note,href,damage,flag]=info
