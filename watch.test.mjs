@@ -1,0 +1,62 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { advance, view } from './track.mjs'
+import { priority,shortlist } from './rules.mjs'
+import { parseDealerPage } from './dealers.mjs'
+
+const sample={url:'https://www.facebook.com/marketplace/item/123',source:'Facebook', name:'2016 Lexus IS 350 F Sport', miles:110000,price:14000,body:'Sedan',clean:true,group:'picks'}
+const day=n=>new Date(Date.UTC(2026,11,n)).toISOString()
+const step=(state,n,items)=>advance(state,{checked:day(n),items},{},day(n))
+test('baseline, repeated asks, drops, expiration and relisting',()=>{
+ let state=step(null,1,[sample])
+ assert.equal(view(state,[])[0].fresh,false)
+ state=step(state,2,[sample])
+ assert.equal(view(state,[])[0].track.prices.length,1)
+ const cut={...sample,price:12499}
+ state=step(state,3,[cut,{...sample,url:'other'}])
+ const [seen,added]=view(state,[sample])
+ assert.equal(seen.price,12499)
+ assert.equal(seen.reviewPrice,14000)
+ assert.equal(seen.drop,1501)
+ assert.equal(added.fresh,true)
+ state=step(state,4,[])
+ assert.equal(view(state,[])[0].inactive,true)
+ state=step(state,5,[cut])
+ assert.equal(view(state,[])[0].fresh,false)
+ assert.equal(view(state,[])[0].track.prices.length,2)
+ state=step(state,11,[cut])
+ assert.equal(view(state,[])[0].drop,undefined)
+ state=step(state,12,[sample])
+ assert.equal(view(state,[])[0].drop,undefined)
+ assert.equal(view(state,[])[0].track.prices.length,3)
+})
+test('price references never mix sources or duplicate aliases',()=>{
+ const linked={...sample,links:{'Other FB link':'alias'}}
+ const state=step(null,1,[sample,{...sample,url:'alias',price:11250}])
+ assert.equal(view(state,[linked]).length,1)
+ assert.equal(view(state,[linked])[0].price,14000)
+})
+test('mileage can reverse a preference for a newer accord',()=>{
+ const accord={...sample,name:'2020 Honda Accord Touring 2.0T',price:18000}
+ assert.ok(priority(accord)>priority(sample))
+ assert.ok(priority({...sample,miles:60000})>priority({...accord,miles:140000}))
+ assert.ok(priority(sample)>priority({...sample,name:'2016 Sedan 350 F Sport'}))
+ assert.ok(shortlist({...sample,track:{}}))
+ for(const fields of [{inactive:true},{accidents:1},{damage:true},{clean:false},{rating:'HIGH'},{modified:true},{mpg:15},{track:null}])
+   assert.equal(shortlist({...sample,track:{},...fields}),false)
+})
+test('dealer filter checks reported title, price, distance, mileage and mpg',()=>{
+ const vehicle={make:{slug:'lexus',name:'Lexus'},model:{slug:'is',name:'IS'},style:{name:'IS 350 RWD'},condition:'USED',year:2016,vin:'JTHBE1BL0D5027701',mileage:95000,mpg:{combined:23},details:{dealerCity:'Duluth',dealerState:'GA',listedAt:day(2)}}
+ function parse(v={},clean=true,price=13999){
+   const c={__typename:'ConsumerSummaryListing',vehicle:{...vehicle,...v},conditionHistory:{isCleanTitle:clean},pricing:{listPrice:price}}
+   const data={props:{pageProps:{__APOLLO_STATE__:{test:c}}}}
+   return parseDealerPage('<script id="__NEXT_DATA__">'+JSON.stringify(data)+'</script>','lexus/is')
+ }
+ assert.equal(parse().length,1)
+ assert.equal(parse({},false).length,0)
+ assert.equal(parse({mileage:151000}).length,0)
+ assert.equal(parse({mpg:{combined:14}}).length,0)
+ assert.equal(parse({details:{dealerCity:'Augusta',dealerState:'GA'}}).length,0)
+ assert.equal(parse({},true,20000).length,0)
+ assert.throws(()=>parseDealerPage('no data','lexus/is'))
+})

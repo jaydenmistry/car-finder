@@ -5,7 +5,7 @@
   "scripts": {
     "refresh": "node refresh.mjs",
     "build": "node build.mjs",
-    "test": "node --test finder.test.mjs",
+    "test": "node --test finder.test.mjs watch.test.mjs",
     "test:browser": "node browser-test.mjs",
     "start": "node server.mjs"
   },

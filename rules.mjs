@@ -31,7 +31,7 @@ export function reasons(row) {
     ({EXCELLENT:9,GREAT:5,FAIR:0,HIGH:-12}[row.rating]||0)
   const factors={
     Sedan:row.body==='Sedan'?12:0,'Power':strong?12:0,'300+ hp':row.hp>=300?6:0,'Modified':row.modified?-13:0,'Higher trim':trim?13:0,
-    Lexus:/\blexus\b/i.test(row.name)?11:0,'Accord Touring 2.0T':target?9:0,
+    Lexus:/\blexus\b/i.test(row.name)?11:0,'Accord Touring 2.0T':target?12:0,
     'Model year':clamp((year-2010)*1.8,0,20),'Lower mileage':clamp((150000-row.miles)/4000,0,25),
     'Price comparison':value,'Budget':clamp((15000-row.price)/800,-7,6),
     'Clean title reported':row.clean?8:0,'History concerns':row.damage||row.accidents>0?-9:0,
