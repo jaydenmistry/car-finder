@@ -38,6 +38,7 @@ export function advance(old,feed,dealers,now=new Date().toISOString()){
 }
 
 const vinNotes={
+  'JTHBK1GG5F2209998':['The dealer discloses damage on April 23, 2025, with unknown severity. Request photos and repair invoices before considering it.','https://www.carmaautogroup.com/inventory/lexus/es/21415/',true,false,'Dealer disclosure'],
   '4T1BK1EB2EU109851':['History conflict. CARFAX reported a minor accident and 16 service records. Its Dec 28 ask was $16,377 with fees.','https://www.carfax.com/Used-Toyota-Avalon-Lawrenceville-GA_w629_c17277',true,true],
   '4T1BZ1FB9KU006657':['Minor damage reported by CARFAX, 7 service records. CARFAX showed $18,598 with fees on Dec 28. Ask for the repair records and a written quote.','https://www.carfax.com/Used-Toyota-Avalon-Marietta-GA_w629_c24810',true],
   'JTHBE1BL0D5027701':['CARFAX reported minor damage, 24 service records and a Premium package.','https://www.carfax.com/Used-Lexus-GS-Lawrenceville-GA_w415_c17277',true],
@@ -58,9 +59,10 @@ export function view(state,reviewed){
       if(row.city==='Lawreneville')row.city='Lawrenceville'
       const info=vinNotes[row.vin]
       if(info){
-        const [note,href,damage,flag]=info
-        row.links={...row.links,CARFAX:href}
+        const [note,href,damage,flag,source='CARFAX']=info
+        row.links={...row.links,[source]:href}
         row.damage=damage
+        if(damage)row.ask='Could you share the full history report, photos and invoices for the reported damage, service records and an itemized price including dealer fees?'
         if(flag)row.group='avoid'
         row.note=note+' '+row.note.replace('No accidents reported here','No accidents listed on TrueCar')
       }
