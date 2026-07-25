@@ -39,7 +39,7 @@ export function advance(old,feed,dealers,now=new Date().toISOString()){
 
 const vinNotes={
   'JM1GJ1W52G1443713':['CARFAX listed 14 service records and no reported accident or damage. The last listed service was at 110,580 miles.','https://www.carfax.com/Used-Mazda-Mazda6-Suwanee-GA_w446_c24840',false],
-  '19UUB3F51FA007401':['CarMax stock 28446596 lists a 290 hp V6 and AWD. Request service invoices and confirm the exact options by VIN.','https://www.carmax.com/car/28446596',false,false,'CarMax'],
+  '19UUB3F51FA007401':['AutoCheck reported a clean title, no damage or accidents and 10 service records on Dec 23. Verify the package. CarMax lists Advance while AutoCheck lists Technology.','https://www.carmax.com/car/28446596',false,false,'CarMax'],
   'JTHBK1GG5F2209998':['The dealer discloses damage on April 23, 2025, with unknown severity. Request photos and repair invoices before considering it.','https://www.carmaautogroup.com/inventory/lexus/es/21415/',true,false,'Dealer disclosure'],
   '4T1BK1EB2EU109851':['History conflict. CARFAX reported a minor accident and 16 service records. Its Dec 28 ask was $16,377 with fees.','https://www.carfax.com/Used-Toyota-Avalon-Lawrenceville-GA_w629_c17277',true,true],
   '4T1BZ1FB9KU006657':['Minor damage reported by CARFAX, 7 service records. CARFAX showed $18,598 with fees on Dec 28. Ask for the repair records and a written quote.','https://www.carfax.com/Used-Toyota-Avalon-Marietta-GA_w629_c24810',true],
@@ -63,6 +63,11 @@ export function view(state,reviewed){
       if(info){
         const [note,href,damage,flag,source='CARFAX']=info
         row.links={...row.links,[source]:href}
+        if(row.vin==='19UUB3F51FA007401'){
+          row.links.AutoCheck='https://www.carmax.com/car/28446596/vehicle-history'
+          row.hp=290
+          row.ask='Can you confirm Technology or Advance with the factory build sheet, send timing belt and other service invoices, and quote the total with all fees?'
+        }
         row.damage=damage
         if(damage)row.ask='Could you share the full history report, photos and invoices for the reported damage, service records and an itemized price including dealer fees?'
         if(flag)row.group='avoid'
