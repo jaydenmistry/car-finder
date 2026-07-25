@@ -217,8 +217,9 @@ function coverage(){
  $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. TrueCar searches rotate by model. Each check reads one batch per search. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 30 miles. Source checks can miss cars.'
  $('pages').textContent=data.pages.map(p=>p.key+' · '+stamp(p.checked)+' ET').join('   /   ')
 }
+const live=['http:','https:'].includes(location.protocol)
 async function poll(){
- if(location.protocol!=='http:')return
+ if(!live)return
  try{
    const response=await fetch('/status',{cache:'no-store'})
    if(!response.ok)throw Error()
@@ -240,7 +241,7 @@ $('sync').onclick=async()=>{
  $('sync').disabled=true
  try{await fetch('/refresh',{method:'POST',headers:{'X-Car-Finder':'refresh'}})}finally{await poll()}
 }
-if(location.protocol==='http:'){
+if(live){
  $('sync').hidden=false
  setInterval(poll,15000);poll()
  window.addEventListener('focus',poll)

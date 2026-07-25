@@ -8,6 +8,18 @@ import { readOr } from './track.mjs'
 
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const port=Number(process.env.CAR_FINDER_PORT||8426)
+const host=process.env.CAR_FINDER_HOST||'127.0.0.1'
+const allowed=new Map()
+function allowOrigin(input){
+  const url=new URL(input)
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||
+     url.pathname!=='/'||url.search||url.hash)
+    throw Error('CAR_FINDER_ORIGIN must be an HTTP or HTTPS origin without a path')
+  allowed.set(url.host,url.origin)
+}
+allowOrigin('http://127.0.0.1:'+port)
+allowOrigin('http://localhost:'+port)
+if(process.env.CAR_FINDER_ORIGIN)allowOrigin(process.env.CAR_FINDER_ORIGIN)
 const hour=3600000
 let lastAttempt=0, busy=false, failed=false
 await build()
@@ -29,10 +41,12 @@ const server=createServer(async (req,res)=>{
       'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'})
     res.end(type==='application/json'?JSON.stringify(body):body)
   }
-  if(!['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host))return send(403,{})
+  if(req.method==='GET' && req.url==='/healthz')return send(200,{ok:true})
+  const origin=allowed.get(req.headers.host?.toLowerCase())
+  if(!origin)return send(403,{})
   try{
     if(req.url==='/refresh' && req.method==='POST'){
-      if(req.headers.origin!=='http://'+req.headers.host || req.headers['x-car-finder']!=='refresh')return send(403,{})
+      if(req.headers.origin!==origin || req.headers['x-car-finder']!=='refresh')return send(403,{})
       return send(200,{started:check()})
     }
     if(req.method!=='GET')return send(405,{})
@@ -45,8 +59,8 @@ const server=createServer(async (req,res)=>{
     send(404,{})
   }catch(e){console.error(e.message);send(503,{error:'Unable to read dashboard data'})}
 })
-server.listen(port,'127.0.0.1',()=>{
-  console.log('Car Finder listening on http://127.0.0.1:'+port)
+server.listen(port,host,()=>{
+  console.log('Car Finder listening on http://'+host+':'+port)
   function schedule(){if(Date.now()-lastAttempt>=hour)check()}
   schedule()
   setInterval(schedule,15000)
