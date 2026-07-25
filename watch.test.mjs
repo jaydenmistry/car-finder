@@ -60,3 +60,12 @@ test('dealer filter checks reported title, price, distance, mileage and mpg',()=
  assert.equal(parse({},true,20000).length,0)
  assert.throws(()=>parseDealerPage('no data','lexus/is'))
 })
+test('seller damage disclosures override a zero accident count',()=>{
+  const es={...sample,source:'TrueCar',name:'2015 Lexus ES 350',vin:'JTHBK1GG5F2209998',note:'No accidents reported here',accidents:0,group:'dealer'}
+  const [row]=view(step(null,1,[es]),[])
+  assert.equal(row.damage,true)
+  assert.equal(row.clean,true)
+  assert.match(row.links['Dealer disclosure'],/carmaautogroup/)
+  assert.match(row.ask,/invoices for the reported damage/)
+  assert.equal(shortlist(row),false)
+})
