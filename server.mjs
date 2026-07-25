@@ -1,3 +1,4 @@
+import { files } from './paths.mjs'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
@@ -10,7 +11,7 @@ const port=Number(process.env.CAR_FINDER_PORT||8426)
 const hour=3600000
 let lastAttempt=0, busy=false, failed=false
 await build()
-const initial=await readOr('tracking.json',{})
+const initial=await readOr(files.tracking,{})
 lastAttempt=Date.parse(initial.updated)||0
 
 function check(){
@@ -35,10 +36,10 @@ const server=createServer(async (req,res)=>{
       return send(200,{started:check()})
     }
     if(req.method!=='GET')return send(405,{})
-    if(req.url==='/'||req.url==='/index.html')return send(200,await readFile('index.html'),'text/html')
+    if(req.url==='/'||req.url==='/index.html')return send(200,await readFile(files.index),'text/html')
     if(req.url==='/data')return send(200,await snapshot())
     if(req.url==='/status'){
-      const state=await readOr('tracking.json',{})
+      const state=await readOr(files.tracking,{})
       return send(200,{busy,failed,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
     }
     send(404,{})

@@ -1,3 +1,4 @@
+import { files, prepareData } from './paths.mjs'
 // Use the public Advanced Search in a fresh Chromium context. No Facebook
 // credentials or messages. The dashboard runs this command once per check.
 import { launch } from './browser.mjs'
@@ -59,28 +60,29 @@ async function marketplace(){
 }
 
 async function refresh(){
-  let feed=await readOr('feed.json',{items:[],checked:null,scanned:0,searched:[],missing:[]})
-  let dealers=await readOr('dealers.json',{})
-  const old=await readOr('tracking.json',null)
+  let feed=await readOr(files.feed,{items:[],checked:null,scanned:0,searched:[],missing:[]})
+  let dealers=await readOr(files.dealers,{})
+  const old=await readOr(files.tracking,null)
   let error=null
   try{
     feed=await marketplace()
-    await save('feed.json',feed)
+    await save(files.feed,feed)
     console.log(feed.items.length,'local index matches')
   }catch(e){
     error='Marketplace refresh failed. Showing the previous results.'
     console.error(error,e.message)
   }
   dealers=await updateDealers(dealers,Object.keys(dealers).length?2:9)
-  await save('dealers.json',dealers)
+  await save(files.dealers,dealers)
   const state=advance(old,feed,dealers)
   state.error=error
-  await save('tracking.json',state)
+  await save(files.tracking,state)
   await build()
   if(error) process.exitCode=1
 }
 
-const lock='.refresh.lock'
+await prepareData()
+const lock=files.lock
 if(await stat(lock).then(s=>Date.now()-s.mtimeMs>15*60000,()=>false))await unlink(lock)
 const lease=await open(lock,'wx')
 try{await refresh()}finally{await lease.close();await unlink(lock)}

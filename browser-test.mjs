@@ -1,3 +1,4 @@
+import { files } from './paths.mjs'
 import { launch } from './browser.mjs'
 import { pathToFileURL } from 'node:url'
 import { strict as assert } from 'node:assert'
@@ -8,7 +9,7 @@ try {
   p.on('pageerror',e=>errors.push(e.message))
   p.setDefaultTimeout(5000)
   await p.route('https://**/*',r=>r.abort())
-  await p.goto(process.env.TEST_URL||pathToFileURL('index.html').href)
+  await p.goto(process.env.TEST_URL||pathToFileURL(files.index).href)
   if(process.env.TEST_URL)await p.waitForFunction(()=>document.getElementById('health').textContent.includes('Hourly'))
   await p.click('[data-tab="picks"]')
   assert.deepEqual(errors,[])
