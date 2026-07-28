@@ -1,4 +1,5 @@
 import { files } from './paths.mjs'
+import { timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
@@ -20,6 +21,17 @@ function allowOrigin(input){
 allowOrigin('http://127.0.0.1:'+port)
 allowOrigin('http://localhost:'+port)
 if(process.env.CAR_FINDER_ORIGIN)allowOrigin(process.env.CAR_FINDER_ORIGIN)
+function dashboardAuth(password){
+  if(!password)return ()=>true
+  const token=Buffer.from('Basic '+Buffer.from('carfinder:'+password).toString('base64'))
+  return header=>{
+    const value=Buffer.from(header||'')
+    return value.length===token.length && timingSafeEqual(value,token)
+  }
+}
+const authorized=dashboardAuth(process.env.CAR_FINDER_PASSWORD)
+// The refresh worker and browser do not need the dashboard password.
+delete process.env.CAR_FINDER_PASSWORD
 const hour=3600000
 let lastAttempt=0, busy=false, failed=false
 await build()
@@ -44,6 +56,10 @@ const server=createServer(async (req,res)=>{
   if(req.method==='GET' && req.url==='/healthz')return send(200,{ok:true})
   const origin=allowed.get(req.headers.host?.toLowerCase())
   if(!origin)return send(403,{})
+  if(!authorized(req.headers.authorization)){
+    res.setHeader('WWW-Authenticate','Basic realm="Car Finder", charset="UTF-8"')
+    return send(401,{error:'Sign in required'})
+  }
   try{
     if(req.url==='/refresh' && req.method==='POST'){
       if(req.headers.origin!==origin || req.headers['x-car-finder']!=='refresh')return send(403,{})
