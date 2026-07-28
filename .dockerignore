@@ -1,0 +1,11 @@
+**
+!package.json
+!package-lock.json
+!*.mjs
+!cities.json
+!review.json
+!template.html
+!photos/
+!photos/**
+*.test.mjs
+browser-test.mjs
