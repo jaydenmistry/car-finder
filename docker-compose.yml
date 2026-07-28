@@ -1,0 +1,26 @@
+services:
+  car-finder:
+    build: .
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 5m15s
+    expose:
+      - "8426"
+    environment:
+      CAR_FINDER_ORIGIN: ${CAR_FINDER_ORIGIN:-}
+      CAR_FINDER_PASSWORD: ${CAR_FINDER_PASSWORD:-}
+      XDG_CONFIG_HOME: /tmp/config
+      XDG_CACHE_HOME: /tmp/cache
+    volumes:
+      - car-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    shm_size: 512m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  car-data:
