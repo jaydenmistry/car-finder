@@ -1,6 +1,6 @@
 # Car Finder
 
-[Open the dashboard](http://127.0.0.1:8426/) from this computer. It tracks Japanese cars within a 30-mile search radius. The local service updates the dashboard even when the browser is closed. The computer and its Linux environment must be running and connected to the internet. No notifications, messages or offers are sent.
+[Open the local dashboard](http://127.0.0.1:8426/) or [deploy with Docker Compose on Dokploy](DOKPLOY.md). It tracks Japanese cars within a 30-mile search radius. The local service updates the dashboard even when the browser is closed. Checks run wherever the service is installed. The host needs to stay online. No notifications, messages or offers are sent.
 
 ## Shopping
 
@@ -24,7 +24,7 @@ The shortlist requires a currently tracked sedan, reported clean title, a trim o
 
 ## Local service
 
-The running installation uses a systemd user service. It listens only on this machine at port 8426.
+The local installation uses a systemd user service. It listens only on this machine at port 8426.
 
 ```sh
 systemctl --user status car-finder.service
