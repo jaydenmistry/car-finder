@@ -79,5 +79,12 @@ server.listen(port,host,()=>{
   console.log('Car Finder listening on http://'+host+':'+port)
   function schedule(){if(Date.now()-lastAttempt>=hour)check()}
   schedule()
-  setInterval(schedule,15000)
+  const timer=setInterval(schedule,15000)
+  // Let an in-flight refresh finish writing the volume and release its lock.
+  function stop(){
+    clearInterval(timer)
+    server.close()
+  }
+  process.once('SIGTERM',stop)
+  process.once('SIGINT',stop)
 })
