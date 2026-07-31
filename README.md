@@ -1,50 +1,63 @@
 # Car Finder
 
-[Open the local dashboard](http://127.0.0.1:8426/) or [deploy with Docker Compose on Dokploy](DOKPLOY.md). It tracks Japanese cars within a 30-mile search radius. The local service updates the dashboard even when the browser is closed. Checks run wherever the service is installed. The host needs to stay online. No notifications, messages or offers are sent.
+Car Finder tracks used cars across a public Facebook Marketplace index and TrueCar. Its self-hosted dashboard shows what changed since the last scan and why each car made the shortlist.
 
-## Shopping
+**[Run locally](#run-locally)** · **[Explore the ranking rules](rules.mjs)** · **[Read the tests](watch.test.mjs)** · **[Deploy on Dokploy](DOKPLOY.md)**
 
-- **Shortlist** favors quick, well-equipped sedans. A 2020 Accord Touring 2.0T beats a similarly equipped 2016 Lexus at comparable mileage in the example tested. The Lexus can take the lead with substantially fewer miles. Newer years, mileage, trim, performance, Lexus, target price and available price comparisons all matter. The $15,000 preference is flexible up to $19,999 before taxes and fees.
-- **New this week** shows listings first found by this tracker within seven days, excluding the starting inventory. It can include pre-existing listings from newly added searches. Check the original ad's date in the details.
-- **Price drops** shows the difference between the two most recent distinct prices on the same ad if the latest change was a reduction in the past seven days. Each listing's details retain the starting ask and every observed change. Website-to-website differences do not count as drops.
-- **Saved** compares prices and odometers against the first row. Change the sort to change the baseline. Bookmarks and manual entries are stored in this browser, separately for each site address. Use the same address each time.
-- **Marketplace** contains the Dec 28, 2026 hand-reviewed Facebook leads. Prices update on matches in the index. **Unreviewed** holds new index results and pasted ads. Use **Search Facebook** for direct searches. Confirm your search area, radius and price in Facebook. Enter an item via **Add ad**. Manual entries and cards labeled snapshot only have no automated updates unless a matching item enters the feed.
-- **Dealers** lists TrueCar ads with reported clean titles. **Check title**, **Other sites** and **Flagged** preserve review notes, including Craigslist alternatives and history discrepancies. **Missing** means an ad has dropped out of a search or a source has gone stale for 24 hours. This does not prove it sold. Missing listings are retained for 180 days after disappearance. If they return within that time, their price history resumes.
-- **Seller questions** drafts a message to copy. Confirm the VIN, service history, unbranded title, mileage and total cash price. Get an independent inspection and ask for repair documentation, especially for higher-mileage cars. A clean title can coexist with accident damage. Sources can disagree.
+![Car Finder dashboard showing three car listings with mileage, asking prices, market comparisons and saved selections](docs/dashboard.jpg)
 
-## Monitoring
+*One live run tracked **200 active listings** (93 Marketplace and 107 TrueCar) and shortlisted **11**. The preview uses a public reference point and hides city names.*
 
-Once per hour the tracker reads the first batch of public results from [CarSearch.Pro](https://carsearch.pro/) filtered to Georgia Facebook ads by make. It also rotates through two of nine [TrueCar](https://www.truecar.com/) searches per check, cycling through each in about five hours. The dealer searches cover the Accord Touring and Sport, Lexus IS, GS and ES, Camry XSE, Avalon, TLX and Mazda6. The page polls for updates every 15 seconds. **Check now** starts a check and restarts the hourly interval. The last attempt and source timestamps appear in Eastern time. A failed search retains the prior data and displays a warning.
+## What counts as a price drop?
 
-Coverage is partial. The Facebook index favors enthusiast cars. There is no direct Facebook login. Hypercars, Craigslist, individual VIN research and KBB figures from Dec 2026 are snapshots. CarSearch.Pro and TrueCar can omit listings or change their formats. The tracker reads one batch per search and only sees prices at check time. One vehicle may appear in separate ads.
+Two observations shaped the design of the [price tracker](track.mjs).
 
-Screens cover $3,000–$19,999 and 1,000–150,000 miles. The lower bounds help filter deposits and placeholders but can miss legitimate offers. The Facebook index also screens for suspicious title wording and a first-seen age of at most 30 days. Dealer cars with an available combined rating of 15 mpg or less are excluded. Mileage, fuel economy and prices are not independently verified. Distance uses straight-line miles from the search center to a listing pin or approximate city center, using local coordinates from the index plus nearby cities. Unrecognized dealer locations are skipped.
+| Observation | How Car Finder handles it |
+| --- | --- |
+| A Lexus ES 300 went from $5,834 to $5,833 on the same listing. | Records a **$1 drop**. It earns zero extra ranking points after rounding. |
+| An Infiniti M37 appeared at $8,000 on one site and $9,000 on another. Both ads had the same VIN. | Keeps the **$1,000 gap** out of price history. The buyer can compare the terms of each offer. |
 
-The shortlist requires a currently tracked sedan, reported clean title, a trim or performance match, at least 60 preference points and no known damage, modification flag, prior accident, high dealer price rating or other exclusion. Each card shows its scoring factors under **Price history & details**. The points measure preferences. They do not appraise a vehicle. KBB comparisons use late December 2026 national private-party values at typical mileage in good condition. The 2020 Q50 uses a local comparison on its card. Guide comparisons can overstate a discount, especially at high mileage.
+The VIN identifies the vehicle. The listing URL identifies the offer. Keeping those identities separate prevents a second website's price from triggering a false discount. A [regression test](watch.test.mjs) reproduces both cases.
 
-## Local service
+## How it works
 
-The local installation uses a systemd user service. It listens only on this machine at port 8426.
+| Stage | Implementation |
+| --- | --- |
+| **Collect** | [Playwright](refresh.mjs) reads a public index of Facebook Marketplace ads. A separate [TrueCar parser](dealers.mjs) extracts dealer inventory from search pages. After the initial scan, the hourly worker rotates through two of nine dealer searches per run. |
+| **Screen** | [Distance and eligibility checks](rules.mjs) filter by radius, budget, mileage and title language. The [server](location.mjs) computes straight-line distances without embedding the configured search coordinates in the page. |
+| **Track** | [Listing history](track.mjs) records distinct asking prices. The first scan establishes a baseline. If an ad disappears, its history stays available for 180 days so a returning ad can resume its timeline. |
+| **Rank** | [Scoring rules](rules.mjs) show the point contribution of mileage, model year, trim, performance and price. Known damage can disqualify a car even when its title is clean. |
+| **Compare** | The [dashboard](template.html) shows price and mileage differences between saved cars. Bookmarks and manually entered ads stay in browser storage. |
 
-```sh
-systemctl --user status car-finder.service
-journalctl --user -u car-finder.service -n 25
-systemctl --user disable --now car-finder.service
-systemctl --user enable --now car-finder.service
-```
+### Engineering decisions
 
-To run on another computer with Node 20 or newer, enter this folder and install dependencies. Chromium also needs its standard operating system libraries on Linux.
+- **Single writer, persistent state.** A [Node.js server](server.mjs) starts a separate refresh process. A file lock prevents overlapping checks, and each JSON file is replaced by an atomic rename. This keeps deployment simple for a single replica. Multiple writers would need coordinated storage.
+- **Failure isolation.** A failed search retains its previous results. The dashboard shows source timestamps and warnings so a stale feed is visible even when the server is healthy.
+- **Deployment checks.** In a Docker deployment test, all three state files matched byte for byte after replacing the container. The [HTTP tests](server.test.mjs) exercise authentication, origin checks and coordinate privacy. [Browser tests](browser-test.mjs) cover filtering, saving and comparison at desktop and mobile widths.
+
+## Run locally
+
+Use Node.js 20 or newer. From the repository root, install dependencies and start the tracker.
 
 ```sh
 npm ci
-npx playwright install chromium
+npx playwright install --with-deps chromium
 npm start
 ```
 
-For a systemd user service on Linux, use `./install-watch.sh` instead of running the foreground server. On a fresh checkout, the initial run creates a baseline. A copy of **index.html** works as a standalone snapshot. It cannot run scheduled searches. Remote photos and ad links require internet access.
+Open the URL printed by the server. The first scan starts automatically. While it runs, open **Marketplace** to see the reviewed examples. Save two cars and open **Saved** to compare them.
 
-## Development
+The bundled searches cover Japanese cars in one regional market. Set `CAR_FINDER_CENTER` privately as a comma-separated latitude and longitude to move the 30-mile search radius within that market. Use a public landmark for shared dashboards, since displayed distances can reveal an approximate search area.
 
-`npm run refresh` performs one check. `npm run build` rebuilds the static snapshot from local files. `npm test` checks tracking, screening, scoring and source parsing. `npm run test:browser` checks the built snapshot. Set `TEST_URL=http://127.0.0.1:8426/` to exercise the live service.
+| Command | Purpose |
+| --- | --- |
+| `npm test` | Run the automated tests with local fixtures. |
+| `npm run build` | Generate a standalone HTML snapshot using the latest available data. |
+| `npm run test:browser` | Exercise the built snapshot in Chromium. |
+| `npm run refresh` | Run a single collection cycle without the hourly scheduler. |
 
-**review.json** and **photos/** hold reviewed examples. **feed.json**, **dealers.json** and **tracking.json** hold live state and are excluded from Git. Back them up together to retain monitoring history. Manual ads and bookmarks remain in browser storage. Restart the service after editing server modules.
+For continuous operation, see the [Docker Compose and Dokploy guide](DOKPLOY.md) for persistent storage, HTTPS and access control.
+
+## Coverage and limits
+
+Each search reads one batch of public results. The Marketplace index can lag or omit ads. Dealer history, title claims and manually reviewed notes may disagree. The score measures fit for the configured preferences. Verify the VIN, service records and total price before making an offer.

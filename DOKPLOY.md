@@ -18,6 +18,12 @@ Use a dedicated hostname. The app uses root-relative routes. The origin includes
 
 [Dokploy Compose configuration](https://docs.dokploy.com/docs/core/docker-compose) covers Git sources and environment variables. [Dokploy domain routing](https://docs.dokploy.com/docs/core/docker-compose/domains) explains how the proxy settings are applied.
 
+## Private search settings
+
+Set `CAR_FINDER_CENTER` in Dokploy’s Environment panel to a comma-separated latitude and longitude. Leave it empty to use the default public city center. The setting changes distance calculations within the supported market. Source queries and the city lookup table are regional. Choose a public landmark for shared installations, since several displayed distances could reveal the search center. Restart the service after changing it. Cached results can keep earlier distances until their sources refresh.
+
+For a local installation, export the same variable before starting Node or use an ignored `location.local.json` file with a `center` array of two numbers. The environment takes precedence. Keep local settings and history archives private.
+
 ## Operation
 
 - Keep **one replica**. The scheduler and the JSON files assume a single writer. No cron job, database or additional Playwright service is necessary.
