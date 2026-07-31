@@ -1,3 +1,4 @@
+import { center } from './location.mjs'
 import { files, prepareData } from './paths.mjs'
 // Use the public Advanced Search in a fresh Chromium context. No Facebook
 // credentials or messages. The dashboard runs this command once per check.
@@ -45,7 +46,7 @@ async function marketplace(){
       scanned+=results.length
       searched.push(make)
       for(const result of results) {
-        const match=screen(result)
+        const match=screen(result,Date.now(),center)
         if(!match) continue
         items.set(match.url,match)
       }

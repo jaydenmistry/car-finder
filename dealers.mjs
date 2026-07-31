@@ -1,8 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { milesFrom } from './rules.mjs'
+import { cityDistance } from './location.mjs'
 
-const cities=JSON.parse(readFileSync(new URL('cities.json',import.meta.url)))
-const aliases={gainsville:'gainesville',liburn:'lilburn',lawreneville:'lawrenceville'}
 export const searches=['honda/accord:touring','lexus/is','lexus/gs','lexus/es','toyota/avalon','acura/tlx','toyota/camry:xse','mazda/mazda6','honda/accord:sport']
 export function searchURL(key){
   const [model,trim]=key.split(':')
@@ -21,9 +18,9 @@ export function parseDealerPage(text,key){
     const v=r.vehicle, d=v?.details, h=r.conditionHistory
     if(!v || d?.dealerState!=='GA' || v.condition!=='USED' || h?.isCleanTitle!==true)continue
     if(v.make?.slug+'/'+v.model?.slug!==key.split(':')[0])continue
-    const city=d.dealerCity?.toLowerCase().trim(), loc=cities[aliases[city]||city]
-    if(!loc || !/^[A-HJ-NPR-Z0-9]{17}$/.test(v.vin||''))continue
-    const miles=v.mileage,price=Math.round(r.pricing?.listPrice),distance=milesFrom(...loc),mpg=v.mpg?.combined
+    const distance=cityDistance(d.dealerCity)
+    if(distance===null || !/^[A-HJ-NPR-Z0-9]{17}$/.test(v.vin||''))continue
+    const miles=v.mileage,price=Math.round(r.pricing?.listPrice),mpg=v.mpg?.combined
     if(!(price>=3000 && price<20000 && miles>=1000 && miles<=150000 && distance<=30) || (mpg && mpg<=15))continue
     const date=d.listedAt?.slice(0,10)
     if(!date || !Number.isFinite(Date.parse(date)))continue

@@ -12,3 +12,4 @@ feed.json
 .env.*
 !.env.example
 car-history.tar.gz
+location.local.json

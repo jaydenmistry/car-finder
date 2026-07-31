@@ -55,7 +55,7 @@ export function view(state,reviewed){
     if(alias.has(url) && state.records[alias.get(url)])continue
     const id=alias.get(url)||url
     const review=rows.get(id)
-    const row=review? {...review,price:r.row.price,reviewPrice:review.price,snapshot:false} : {...r.row}
+    const row=review? {...review,price:r.row.price,distance:r.row.distance??review.distance,reviewPrice:review.price,snapshot:false} : {...r.row}
     if(!review && row.source==='TrueCar'){
       row.note=row.note.replace(/ · Unknown/g,'')
       if(row.city==='Lawreneville')row.city='Lawrenceville'

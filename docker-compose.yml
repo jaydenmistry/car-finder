@@ -7,6 +7,7 @@ services:
     expose:
       - "8426"
     environment:
+      CAR_FINDER_CENTER: ${CAR_FINDER_CENTER:-}
       CAR_FINDER_ORIGIN: ${CAR_FINDER_ORIGIN:-}
       CAR_FINDER_PASSWORD: ${CAR_FINDER_PASSWORD:-}
       XDG_CONFIG_HOME: /tmp/config

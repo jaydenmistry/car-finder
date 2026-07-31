@@ -1,3 +1,4 @@
+import { cityDistance } from './location.mjs'
 import { files, prepareData } from './paths.mjs'
 import { readFile, writeFile, rename } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -10,6 +11,8 @@ export async function snapshot(){
   const dealers=await readOr(files.dealers,{})
   const state=await readOr(files.tracking,{records:{}})
   for(const row of reviewed){
+    const distance=cityDistance(row.city)
+    if(distance!==null)row.distance=Math.round(distance*10)/10
     if(!row.file)continue
     const data=await readFile(row.file)
     row.photo='data:image/'+(row.file.endsWith('webp')?'webp':'jpeg')+';base64,'+data.toString('base64')

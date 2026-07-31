@@ -1,9 +1,9 @@
-// Straight-line miles from a public city center.
-export function milesFrom(lat, lon) {
+// Great-circle distance in miles. The fallback is a public city center.
+export function milesFrom(lat, lon, [latitude,longitude]=[34.00286,-84.1441]) {
   const rad = n => n * Math.PI/180
-  const a = Math.sin(rad(lat-34.00286)/2)**2 +
-    Math.cos(rad(34.00286))*Math.cos(rad(lat))*Math.sin(rad(lon+84.1441)/2)**2
-  return 2*3958.76*Math.asin(Math.sqrt(a))
+  const a = Math.sin(rad(lat-latitude)/2)**2 +
+    Math.cos(rad(latitude))*Math.cos(rad(lat))*Math.sin(rad(lon-longitude)/2)**2
+  return 2*3958.76*Math.asin(Math.sqrt(Math.min(1,a)))
 }
 
 export const japanese = /\b(?:lexus|infiniti|nissan|acura|toyota|honda|mazda\d*|subaru|scion|mitsubishi|suzuki|isuzu|datsun)\b/i
@@ -45,7 +45,7 @@ export function priority(row){
   return reasons(row).reduce((sum,[,n])=>sum+n,0)
 }
 
-export function screen(item,now=Date.now()){
+export function screen(item,now=Date.now(),center){
   const url=facebookLink(item.url)
   const seen=Date.parse(item.seen)
   const age=(now-seen)/86400000
@@ -54,7 +54,7 @@ export function screen(item,now=Date.now()){
      !(item.price>=3000 && item.price<20000 && item.miles>=1000 && item.miles<=150000) ||
      !Number.isFinite(item.lat) || !Number.isFinite(item.lon) ||
      !item.city || !/[, ]GA$/i.test(item.city)) return null
-  const distance=milesFrom(item.lat,item.lon)
+  const distance=milesFrom(item.lat,item.lon,center)
   if(distance>30) return null
   const name=item.name.replaceAll('\\/','/').replace(/\s+/g,' ').trim()
   const body=/coupe|convertible|roadster|miata|hatch|wagon|SUV|truck|pickup|\b[SG]X\b|Element|utility|4runner|tundra/i.test(name)
