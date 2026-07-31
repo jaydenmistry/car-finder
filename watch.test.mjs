@@ -69,3 +69,13 @@ test('seller damage disclosures override a zero accident count',()=>{
   assert.match(row.ask,/invoices for the reported damage/)
   assert.equal(shortlist(row),false)
 })
+
+test('a dollar off one ad counts while a larger cross-site gap does not',()=>{
+  const vin='00000000000000001'
+  const one={...sample,vin,price:9000}
+  const two={...sample,vin,url:'other-site',price:8000}
+  const lexus={...sample,url:'same-ad',price:5834}
+  const first=step(null,1,[one,lexus])
+  const next=step(first,2,[one,two,{...lexus,price:5833}])
+  assert.deepEqual(view(next,[]).filter(r=>r.drop).map(r=>[r.url,r.drop]),[['same-ad',1]])
+})
