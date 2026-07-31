@@ -20,10 +20,12 @@ test('serve a private dashboard behind HTTPS using only mounted state', {timeout
   const host='cars.example.com'
   const origin='https://'+host
   const password='local-test-password'
+  const coordinates=['33.9876543','-84.1234567']
   const authorization='Basic '+Buffer.from('carfinder:'+password).toString('base64')
   const app=spawn(process.execPath,['server.mjs'],{
     env:{...process.env,CAR_FINDER_DATA_DIR:dir,CAR_FINDER_HOST:'127.0.0.1',
-      CAR_FINDER_PORT:String(port),CAR_FINDER_ORIGIN:origin,CAR_FINDER_PASSWORD:password},
+      CAR_FINDER_PORT:String(port),CAR_FINDER_ORIGIN:origin,CAR_FINDER_PASSWORD:password,
+      CAR_FINDER_CENTER:coordinates.join(',')},
     stdio:['ignore','pipe','inherit']
   })
   t.after(async()=>{
@@ -56,6 +58,12 @@ test('serve a private dashboard behind HTTPS using only mounted state', {timeout
   assert.equal(JSON.parse(status.body).updated,updated)
   const index=await readFile(join(dir,'index.html'),'utf8')
   assert.ok(index.includes(updated))
+  const data=await call('/data',{authorization})
+  assert.equal(data.code,200)
+  for(const part of coordinates){
+    assert.ok(!index.includes(part))
+    assert.ok(!data.body.includes(part))
+  }
   assert.equal((await call('/',{authorization})).body,index)
   const refresh=headers=>call('/refresh',{authorization,'x-car-finder':'refresh',...headers},'POST')
   assert.equal((await refresh({origin:'http://'+host})).code,403)

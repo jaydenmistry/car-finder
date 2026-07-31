@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { parseCenter } from './location.mjs'
 import { milesFrom, screen, facebookLink, priority } from './rules.mjs'
 
 const now=Date.parse('2026-12-28T10:00:00Z')
@@ -39,5 +40,14 @@ test('reviewed records have distinct sources, photos, title flags and caps',()=>
     assert.ok(fs.statSync(x.file).size>5000)
     if(x.group==='picks')assert.ok(x.clean && x.source==='Facebook' && parseInt(x.mpg)>15 && x.hp>200)
     if(x.source==='Facebook')assert.equal(facebookLink(x.url),x.url)
+  }
+})
+
+test('custom centers change the radius and reject invalid coordinates',()=>{
+  const point=parseCenter(' 33.5, -84.2 ')
+  assert.equal(milesFrom(33.5,-84.2,point),0)
+  assert.equal(screen(item,now,point),null)
+  for(const value of ['1,',' ,1','not-a-number,0','0,0,0','91,0','0,-181',[0,null]]){
+    assert.throws(()=>parseCenter(value),/Search center/)
   }
 })
