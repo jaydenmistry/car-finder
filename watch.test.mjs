@@ -90,3 +90,16 @@ test('a confirmed sale stays archived even when the mirror resurfaces',()=>{
   assert.equal(row.drop,undefined)
   assert.equal(shortlist(row),false)
 })
+
+test('matching VINs share warnings but keep separate amounts',()=>{
+ const vin='JM1GJ1W52G1443712'
+ const flagged={...sample,source:'TrueCar',note:'Known accidents',vin,accidents:2}
+ const second={...sample,source:'Cars.com',note:'Another site',url:'second',vin,price:12000}
+ const [a,b]=view(step(null,1,[flagged,second]),[])
+ assert.equal(a.price,14000)
+ assert.equal(b.price,12000)
+ assert.equal(b.drop,undefined)
+ assert.equal(b.group,'avoid')
+ assert.equal(shortlist(b),false)
+ assert.match(b.note,/2 reported/)
+})

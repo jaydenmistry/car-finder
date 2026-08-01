@@ -4,60 +4,85 @@ import { files, prepareData } from './paths.mjs'
 // credentials or messages. The dashboard runs this command once per check.
 import { launch } from './browser.mjs'
 import { open, unlink, stat } from 'node:fs/promises'
-import { updateDealers } from './dealers.mjs'
+import { searches, updateDealers } from './dealers.mjs'
 import { advance, readOr, save } from './track.mjs'
 import { screen, sortMatches } from './rules.mjs'
 import { build } from './build.mjs'
 
 const makes=['Lexus','Subaru','Honda','Acura','Mazda','Toyota','Nissan','Mitsubishi','Infiniti','Scion']
-async function marketplace(){
-  const items=new Map(), searched=[], missing=[]
-  let scanned=0
+const channels=[
+  ['PrivateAuto','pa'],['Cars.com','carscom'],['Autotrader','autotrader'],
+  ['CarGurus','cargurus,cgu'],['eBay Motors','ebay']
+]
+
+async function search(page,source,make=''){
+  const rows=await page.evaluate(async ({make,source})=>{
+    const set=(field,value)=>{
+      const control=document.getElementById('search'+field)
+      control.value=value
+      if(control.value!==String(value))throw Error('Changed search field: '+field)
+    }
+    set('Brand',make)
+    set('Source',source)
+    set('MinPrice',3000)
+    set('MaxPrice',19999)
+    set('Terms',', GA')
+    set('Sort','newest')
+    await performSearch()
+    return originalSearchResults.filter(x=>source.split(',').includes(x.source) && x.status==='active')
+      .map(x=>({name:x.title,price:x.price,miles:x.mileage,city:x.location,
+        lat:x.latitude,lon:x.longitude,id:x.id,url:x.listing_url,vin:x.vin,
+        photo:x.image,seen:x.first_seen,auction:x.is_auction,titleStatus:x.title_status}))
+  },{source,make})
+  await page.waitForTimeout(900)
+  return rows
+}
+function matches(rows){
+  const items=new Map()
+  for(const result of rows){
+    const row=screen(result,Date.now(),center)
+    if(row)items.set(row.url,row)
+  }
+  return sortMatches([...items.values()])
+}
+async function marketplace(dealers){
+  const searched=[],missing=[],rows=[]
   const browser=await launch()
-  try {
+  try{
     const page=await browser.newPage()
+    page.setDefaultTimeout(35000)
     await page.route('**/*',r=>['image','font','media'].includes(r.request().resourceType())?r.abort():r.continue())
     await page.goto('https://carsearch.pro/',{waitUntil:'domcontentloaded',timeout:45000})
-    await page.waitForFunction(()=>window.vehicleModelsCache?.length>0 && typeof openSearchModal==='function',null,{timeout:30000})
+    await page.waitForFunction(()=>window.vehicleModelsCache?.length>0 && typeof openSearchModal==='function')
     await page.evaluate(()=>openSearchModal())
     const choices=await page.locator('#searchBrand option').evaluateAll(os=>os.map(o=>o.value))
-    for(const make of makes) {
-      if(!choices.includes(make)){missing.push(make); continue}
-      const results=await page.evaluate(async make=>{
-        const set=(field,value)=>{
-          const control=document.getElementById('search'+field)
-          control.value=value
-          if (control.value!==String(value)) throw Error('Changed search field: '+field)
-        }
-        set('Brand',make)
-        set('Source','facebook')
-        set('MinPrice',3000)
-        set('MaxPrice',19999)
-        set('Terms',', GA')
-        set('Sort','newest')
-        await performSearch()
-        // Use the results already shown by this public page. Retain only car details.
-        return originalSearchResults.filter(x=>x.source==='facebook' && x.status==='active')
-          .map(x=>({name:x.title,price:x.price,miles:x.mileage,city:x.location,
-            lat:x.latitude,lon:x.longitude,id:x.id,url:x.listing_url,
-            photo:x.image,seen:x.first_seen}))
-      },make)
-      console.log(make,results.length,'Georgia index hits')
-      scanned+=results.length
+    for(const make of makes){
+      if(!choices.includes(make)){missing.push(make);continue}
+      const hits=await search(page,'facebook',make)
+      rows.push(...hits)
       searched.push(make)
-      for(const result of results) {
-        const match=screen(result,Date.now(),center)
-        if(!match) continue
-        items.set(match.url,match)
-      }
-      await page.waitForTimeout(850)
     }
-  } finally {
-    await browser.close()
-  }
-  if (!items.size || !searched.includes('Lexus') || !searched.includes('Subaru'))
-    throw Error('Search was empty or core filters were unavailable. Keeping the last snapshot.')
-  return {checked:new Date().toISOString(),scanned,searched,missing,items:sortMatches([...items.values()])}
+    const items=matches(rows)
+    if(!items.length || !searched.includes('Lexus') || !searched.includes('Subaru'))
+      throw Error('Marketplace results incomplete')
+    const feed={checked:new Date().toISOString(),scanned:rows.length,searched,missing,items}
+    const byAge=channels.slice().sort(([a],[b])=>(dealers[a]?.attempt||'').localeCompare(dealers[b]?.attempt||''))
+    const limit=!process.argv.includes('--all') && channels.some(([name])=>dealers[name])?2:channels.length
+    for(const [name,source] of byAge.slice(0,limit)){
+      const attempt=new Date().toISOString()
+      try{
+        const hits=await search(page,source)
+        if(!hits.length && (source!=='pa'||dealers[name]?.items?.length))throw Error('Empty index response')
+        const listings=matches(hits).filter(x=>x.source===name)
+        dealers[name]={attempt,checked:new Date().toISOString(),items:listings}
+        console.log(name,listings.length,'local index matches')
+      }catch(error){
+        console.warn(name,error.message.slice(0,150))
+        dealers[name]={...dealers[name],attempt,error:'Index unavailable'}
+      }
+    }
+    return feed
+  }finally{await browser.close()}
 }
 
 async function refresh(){
@@ -66,14 +91,14 @@ async function refresh(){
   const old=await readOr(files.tracking,null)
   let error=null
   try{
-    feed=await marketplace()
+    feed=await marketplace(dealers)
     await save(files.feed,feed)
     console.log(feed.items.length,'local index matches')
   }catch(e){
     error='Marketplace refresh failed. Showing the previous results.'
     console.error(error,e.message)
   }
-  dealers=await updateDealers(dealers,Object.keys(dealers).length?2:9)
+  dealers=await updateDealers(dealers,old && !process.argv.includes('--all')?3:searches.length)
   await save(files.dealers,dealers)
   const state=advance(old,feed,dealers)
   state.error=error

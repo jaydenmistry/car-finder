@@ -19,6 +19,34 @@ export function facebookLink(input) {
   return null
 }
 
+// Keep stable listing URLs. A results page, redirect or tracking link is not an ad.
+export function listingLink(input){
+  const facebook=facebookLink(input)
+  if(facebook)return {url:facebook,source:'Facebook'}
+  let url
+  try{url=new URL(input)}catch{return null}
+  if(url.protocol!=='https:'||url.username||url.password||url.port)return null
+  const host=url.hostname.replace(/^www\./,'')
+  const path=url.pathname
+  let id
+  if(host==='autotrader.com'){
+    id=path.match(/^\/cars-for-sale\/vehicle\/(\d+)\/?$/)?.[1]
+    if(path==='/cars-for-sale/vehicledetails.xhtml')id=url.searchParams.get('listingId')
+    if(/^\d+$/.test(id))return {source:'Autotrader',url:'https://www.autotrader.com/cars-for-sale/vehicle/'+id}
+  }
+  if(host==='cars.com' && (id=path.match(/^\/vehicledetail\/([a-f0-9-]{36})\/?$/i)))
+    return {source:'Cars.com',url:'https://www.cars.com/vehicledetail/'+id[1]+'/'}
+  if(host==='cargurus.com' && (id=path.match(/^\/Cars\/listing\/(\d+)\/?$/)))
+    return {source:'CarGurus',url:'https://www.cargurus.com/Cars/listing/'+id[1]}
+  if(host==='ebay.com' && (id=path.match(/^\/itm\/(?:[^/]+\/)?(\d+)\/?$/)))
+    return {source:'eBay Motors',url:'https://www.ebay.com/itm/'+id[1]}
+  if(host==='privateauto.com' && /^\/listing\/[a-z0-9-]+\/?$/i.test(path))
+    return {source:'PrivateAuto',url:'https://privateauto.com'+path.replace(/\/$/,'')}
+  if(/^(?:[a-z]+\.)?craigslist\.org$/.test(host) && (/^\/view\/d\/[a-z0-9-]+\/[a-z0-9]+\/?$/i.test(path) || /^\/(?:[a-z]+\/)?ct[oad]\/d\/[a-z0-9-]+\/\d+\.html$/i.test(path)))
+    return {source:'Craigslist',url:url.origin+path}
+  return null
+}
+
 export function reasons(row) {
   // Preference points express what to look at first, not an appraisal.
   const year=Number(row.name.match(/\b(?:19|20)\d{2}\b/)?.[0])||2000
@@ -47,7 +75,11 @@ export function priority(row){
 }
 
 export function screen(item,now=Date.now(),center){
-  const url=facebookLink(item.url)
+  const link=listingLink(item.url)
+  if(!link || item.auction || (item.status && item.status!=='active') ||
+     /branded|salvage|rebuilt|lemon|flood|junk|parts|reconstruct/i.test(item.titleStatus||'')) return null
+  const {url,source}=link
+  const owner=source==='PrivateAuto'
   const seen=Date.parse(item.seen)
   const age=(now-seen)/86400000
   if(!url || !japanese.test(item.name) || redFlag.test(item.name) ||
@@ -61,9 +93,11 @@ export function screen(item,now=Date.now(),center){
   const body=/coupe|convertible|roadster|miata|hatch|wagon|SUV|truck|pickup|\b[SG]X\b|Element|utility|4runner|tundra/i.test(name)
       ? 'Other' : /sedan|\b(?:IS|GS) ?(?:2\d\dt?|3\d\d)?\b|Q50|TLX|WRX|Avalon/i.test(name) ? 'Sedan' : 'Unknown'
   return {url,name,seen:item.seen.slice(0,10),distance:Math.round(distance*10)/10,
-    source:'Facebook',group:'inbox',city:item.city.replace(/,? GA$/i,''),miles:item.miles,price:item.price,
+    source,owner,group:owner?'owners':'inbox',
+    vin:/^[A-HJ-NPR-Z0-9]{17}$/.test(item.vin||'')?item.vin:undefined,
+    city:item.city.replace(/,? GA$/i,''),miles:item.miles,price:item.price,
     photo:item.photo,links:{Index:'https://carsearch.pro/?listing='+encodeURIComponent(item.id)},
-    body,clean:false,headline:'Index match',note:'Check the original ad for full cash price, exact odometer, body, title and damage. Service records and fuel economy are unconfirmed.'}
+    body,clean:false,headline:'Index match',note:(item.titleStatus==='clean'?'Index suggests a clean title. ':'')+'Confirm seller type, cash price, odometer, title, damage and service records in the original ad.'}
 }
 
 export function sortMatches(rows) {

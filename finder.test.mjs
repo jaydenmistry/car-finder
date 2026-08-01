@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { parseCenter } from './location.mjs'
-import { milesFrom, screen, facebookLink, priority } from './rules.mjs'
+import { milesFrom, listingLink, screen, facebookLink, priority } from './rules.mjs'
 
 const now=Date.parse('2026-12-28T10:00:00Z')
 const item={name:'2016 Honda Accord Touring V6 Sedan',miles:150000,price:14999,
@@ -57,4 +57,13 @@ test('include the outer thirty miles without expanding the age limit',()=>{
   assert.ok(outer.distance>30 && outer.distance<=60)
   assert.equal(screen({...item,lat:34.9},now),null)
   assert.equal(screen({...item,seen:'2026-11-25'},now),null)
+})
+
+test('indexed ad links reject redirects, title brands and auction bids',()=>{
+  const url='https://www.autotrader.com/cars-for-sale/vehicledetails.xhtml?listingId=12345'
+  assert.equal(listingLink(url).url,'https://www.autotrader.com/cars-for-sale/vehicle/12345')
+  assert.equal(listingLink('https://www.ebay.com/itm/1234?track=1').url,'https://www.ebay.com/itm/1234')
+  assert.equal(screen({...item,url},now).source,'Autotrader')
+  for(const patch of [{auction:true},{titleStatus:'branded'},{status:'sold'},{url:'https://ebay.com.evil.test/itm/1234'}])
+    assert.equal(screen({...item,url,...patch},now),null)
 })

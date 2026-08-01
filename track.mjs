@@ -56,7 +56,7 @@ export function view(state,reviewed){
     const id=alias.get(url)||url
     const review=rows.get(id)
     const row=review? {...review,price:r.row.price,distance:r.row.distance??review.distance,reviewPrice:review.price,snapshot:false} : {...r.row}
-    if(!review && row.source==='TrueCar'){
+    if(!review && (row.source==='TrueCar'||vinNotes[row.vin])){
       row.note=row.note.replace(/ · Unknown/g,'')
       if(row.city==='Lawreneville')row.city='Lawrenceville'
       const info=vinNotes[row.vin]
@@ -81,6 +81,29 @@ export function view(state,reviewed){
     row.fresh=!row.sold && !r.baseline && recent(r.first)
     if(row.sold || r.missing || Date.parse(state.updated)-Date.parse(r.last)>day)row.inactive=true
     rows.set(id,row)
+  }
+  // One vehicle can have several independent asking prices. Share risk evidence only.
+  const vehicles=new Map()
+  for(const row of rows.values()){
+    if(!row.vin)continue
+    if(!vehicles.has(row.vin))vehicles.set(row.vin,[])
+    vehicles.get(row.vin).push(row)
+  }
+  for(const offers of vehicles.values()){
+    if(offers.length<2)continue
+    for(const row of offers){
+      const others=offers.filter(r=>r!==row)
+      const risk=others.find(r=>r.accidents>0||r.damage||r.group==='avoid'||r.sold)
+      if(risk){
+        row.damage=true
+        row.group='avoid'
+        row.note='Same VIN on '+risk.source+': '+(risk.accidents>0?risk.accidents+' reported accident(s).':'History or availability warning.')+' '+row.note
+      }
+      row.links={...row.links}
+      for(const r of others.filter(r=>!r.inactive)){
+        row.links['Same VIN · '+r.source+' $'+r.price]=r.url
+      }
+    }
   }
   return [...rows.values()]
 }
