@@ -38,6 +38,7 @@ export function advance(old,feed,dealers,now=new Date().toISOString()){
 }
 
 const vinNotes={
+  'JN1EV7AP8LM200538':['A previous vehicle history check showed minor damage. Ask for repair documentation.','https://www.capitalone.com/cars/vehicle-details/2020/INFINITI/Q50/3.0T%2BLuxe/JN1EV7AP8LM200538',true,false,'Vehicle listing'],
   'JM1GJ1W52G1443713':['CARFAX listed 14 service records and no reported accident or damage. The last listed service was at 110,580 miles.','https://www.carfax.com/Used-Mazda-Mazda6-Suwanee-GA_w446_c24840',false],
   '19UUB3F51FA007401':['AutoCheck reported a clean title, no damage or accidents and 10 service records on Dec 23. Verify the package. CarMax lists Advance while AutoCheck lists Technology.','https://www.carmax.com/car/28446596',false,false,'CarMax'],
   'JTHBK1GG5F2209998':['The dealer discloses damage on April 23, 2025, with unknown severity. Request photos and repair invoices before considering it.','https://www.carmaautogroup.com/inventory/lexus/es/21415/',true,false,'Dealer disclosure'],

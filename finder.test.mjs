@@ -36,8 +36,14 @@ test('reviewed records have distinct sources, photos, title flags and caps',()=>
   const data=JSON.parse(fs.readFileSync('review.json'))
   assert.equal(data.length,new Set(data.map(x=>x.url)).size)
   for(const x of data){
-    assert.ok(x.miles<=150000 && x.distance<=60 && x.price<20000)
-    assert.ok(fs.statSync(x.file).size>5000)
+    assert.ok(x.miles<=150000 && (x.distance??0)<=60 && x.price<20000)
+    if(x.file)assert.ok(fs.statSync(x.file).size>5000)
+    else {
+      assert.equal(x.owner,true)
+      assert.equal(x.clean,false)
+      assert.equal(listingLink(x.url).url,x.url)
+      assert.match(x.photo,/^https:\/\/images\.craigslist\.org\//)
+    }
     if(x.group==='picks')assert.ok(x.clean && x.source==='Facebook' && parseInt(x.mpg)>15 && x.hp>200)
     if(x.source==='Facebook')assert.equal(facebookLink(x.url),x.url)
   }

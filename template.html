@@ -145,25 +145,35 @@ h1{font-size:clamp(28px,3.1vw,42px)}
  #sync{font-size:12px}
  .hero p{font-size:12px}
 }
+#ownersPanel{padding:14px;background:#e4efe9;border-radius:10px;margin:0 0 12px}
+#ownersPanel .actions{max-width:530px}
+#ownerHint{margin-top:8px}
+.owner-result{border-top:1px solid var(--line);padding:12px 0}
+.owner-result p{margin:5px 0}
+#content .actions{margin:12px 0}
+dialog{max-height:88vh}
+@media(max-width:700px){#tabs{grid-template-columns:1fr 1fr}}
 </style></head>
 <body>
 <header><div>
 <div class="top"><div class="brand"><svg viewBox="0 0 44 29" aria-hidden="true"><path d="M3 20v-6l6-2 6-8h14l7 8 5 2v6h-5m-8 0H16m-8 0H3m6-8h26M22 4v8"/><circle cx="12" cy="21" r="4"/><circle cx="32" cy="21" r="4"/></svg>Car Finder</div>
-<div class="actions"><button class="secondary" id="search">Search Facebook ↗</button><button id="add">+ Add ad</button></div></div>
+<div class="actions"><button class="secondary" id="search">Search sites ↗</button><button id="add">+ Add ad</button></div></div>
 <div class="hero"><div><div class="eyebrow">60-mile radius &nbsp; / &nbsp; Local listings</div>
 <h1>Japanese car watch</h1><p>Quick sedans · Higher trims · Lexus and Accord Touring 2.0T</p></div>
 <div id="run"><div><p id="summary"></p><p id="health">Snapshot · Open the local dashboard for hourly checks</p></div><button class="secondary" id="sync" hidden>Check now</button></div></div>
 <div id="stats" aria-label="Watchlist views"></div><div id="updates" role="status"></div></div></header>
 <main><nav id="tabs" aria-label="Listing groups"></nav>
 <button id="filters" aria-expanded="false">Filter and sort</button><div class="toolbar">
-<label class="grow">Find a car<input id="term" type="search" placeholder="Model, trim or city"></label>
+<label class="grow">Find a car<input id="term" type="search" placeholder="Model or city"></label>
 <label>Asking price<select id="price"><option value="19999">Under $20,000</option><option value="15000">$15,000 or less</option><option value="12000">$12,000 or less</option><option value="10000">$10,000 or less</option></select></label>
 <label>Distance<select id="range"><option value="60">Within 60 mi</option><option value="45">Within 45 mi</option><option value="30">Within 30 mi</option><option value="20">Within 20 mi</option><option value="15">Within 15 mi</option><option value="10">Within 10 mi</option></select></label>
 <label>Mileage<select id="miles"><option value="150000">Up to 150k</option><option value="125000">Up to 125k</option><option value="100000">Up to 100k</option><option value="75000">Up to 75k</option></select></label>
+<label>Source<select id="site"><option value="">All sites</option></select></label>
 <label>History<select id="history"><option value="">All reports</option><option value="clean">Clean title</option><option value="clear">No reports of damage</option></select></label>
 <label>Body<select id="style"><option value="">Any style</option><option>Sedan</option><option value="other">Other styles</option></select></label>
 <label>Sort by<select id="sort"><option value="default">Recommended</option><option value="price">Lowest price</option><option value="miles">Lowest mileage</option><option value="distance">Closest</option><option value="seen">Newest indexed</option><option value="cuts">Largest cut</option><option value="guide">KBB price gap</option></select></label>
 </div>
+<div id="ownersPanel" hidden><div class="actions"><button id="ownerSearch">Owner search links ↗</button><button id="marketcheck">Check MarketCheck</button></div><p id="ownerHint" class="sub"></p></div>
 <div id="context" role="status"></div>
 <div id="compare"></div><section id="grid" aria-label="Results"></section>
 </main>
@@ -191,8 +201,9 @@ const stats={
  saved:['Saved','Compare side by side','Saved on this browser. Select Save on two or more cars to compare them here.']
 }
 const tabs={
+ owners:['Owners','Owner ads awaiting your title check. Verify the VIN, the seller’s name on the title and any title brands. Confirming a clean title moves the ad to Saved.'],
  picks:['Marketplace','Reviewed Facebook leads with seller-reported clean titles. Check the date and confirm availability.'],
- inbox:['Unreviewed','Facebook index matches and your additions. Verify the title, service records, exact mileage and cash price.'],
+ inbox:['Unreviewed','Indexed ads and manual additions. Use the source selector to narrow the list. Verify the title, service records, exact mileage and cash price.'],
  dealer:['Dealers','Public TrueCar listings reporting clean titles. Accident data can differ across sources.'],
  pending:['Check title','No clear title claim in the ad preview. Request the VIN first.'],
  other:['Other sites','Craigslist snapshot from Dec 28, 2026. Check current availability.'],
@@ -200,22 +211,36 @@ const tabs={
  past:['Archived','Confirmed sales and ads missing from recent checks. An absent listing may still be available.']
 }
 const stamp=s=>s?new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'never'
-let tab='best', saved=[], custom=[], storage=true, shown=[]
+let tab='best', saved=[], custom=[], owners=[], confirmed=[], storage=true, shown=[], hasApi=false
 try{
  const db=JSON.parse(localStorage.getItem('carfinder-v1')||'{}')
  if(Array.isArray(db.saved))saved=db.saved
  if(Array.isArray(db.custom))custom=db.custom
+ if(Array.isArray(db.owners))owners=db.owners
+ if(Array.isArray(db.confirmed))confirmed=db.confirmed
 }catch{storage=false}
 function persist(){
- try{localStorage.setItem('carfinder-v1',JSON.stringify({saved,custom}))}catch{storage=false}
+ try{localStorage.setItem('carfinder-v1',JSON.stringify({saved,custom,owners,confirmed}))}catch{storage=false}
 }
-const all=()=>[...data.rows,...custom.filter(c=>!data.rows.some(x=>x.url===c.url))]
+const all=()=>[...data.rows,...custom.filter(c=>!data.rows.some(x=>x.url===c.url))].map(r=>{
+ if(r.inactive||r.group==='avoid'||(!r.owner&&!owners.includes(r.url)))return r
+ const verified=confirmed.includes(r.url)
+ return {...r,owner:true,claimedClean:r.claimedClean||r.clean,clean:verified,verified,
+   headline:verified?'Title checked by you':'By owner · Verify title',group:verified?'verified':'owners'}
+})
+function sourceOptions(){
+ const site=$('site'),current=site.value
+ site.innerHTML='<option value="">All sites</option>'
+ for(const label of [...new Set(all().map(r=>r.source))].sort())site.add(new Option(label,label))
+ if([...site.options].some(o=>o.value===current))site.value=current
+}
 function coverage(){
+ sourceOptions()
  const failures=data.pages.filter(p=>p.error).map(p=>p.key)
- $('updates').textContent=[data.error,failures.length?'Dealer check failed for '+failures.join(', ')+'. Prior results retained.':''].filter(Boolean).join(' ')
+ $('updates').textContent=[data.error,failures.length?'Source check failed for '+failures.join(', ')+'. Prior results retained.':''].filter(Boolean).join(' ')
  $('summary').textContent=data.rows.filter(r=>r.track&&!r.inactive).length+' tracked · Checked '+stamp(data.updated)+' ET'
- $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. TrueCar searches rotate by model. Each check reads one batch per search. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 60 miles. Source checks can miss cars.'
- $('pages').textContent=data.pages.map(p=>p.key+' · '+stamp(p.checked)+' ET').join('   /   ')
+ $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. Additional sites rotate through the index. TrueCar searches rotate by model. Each check reads one batch per search. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 60 miles. Source checks can miss cars.'
+ $('pages').textContent=data.pages.map(p=>p.key+' · '+stamp(p.checked)+' ET · '+(p.count??0)+' hits').join('   /   ')
 }
 const live=['http:','https:'].includes(location.protocol)
 async function poll(){
@@ -224,6 +249,8 @@ async function poll(){
    const response=await fetch('/status',{cache:'no-store'})
    if(!response.ok)throw Error()
    const status=await response.json()
+   hasApi=status.ownerSearch
+   ownerHint()
    if(status.updated!==data.updated){
      const updated=await fetch('/data',{cache:'no-store'})
      if(!updated.ok)throw Error()
@@ -262,6 +289,7 @@ function comparison(){
  shown.map(r=>'<tr><td>'+anchor(r.url,r.name)+'</td><td>'+money(r.price)+'</td><td class="diff">'+diff(r.price-ref.price,money)+'</td><td>'+num(r.miles)+'</td><td class="diff">'+diff(r.miles-ref.miles,num)+'</td><td>'+(r.sold?'Sold':r.group==='avoid'?'Flagged':r.clean?'Reported clean':'Unknown')+'</td><td>'+stamp(r.track?.last)+'</td></tr>').join('')+'</tbody></table>'
 }
 function guide(row){
+ if(row.sold)return ''
  if(row.drop)return '<span class="guide">↓ '+money(row.drop)+' this week</span>'
  if(!row.guide)return ''
  if(row.localRef)return '<span class="guide">'+money(Math.abs(row.localRef-row.price))+(row.price<=row.localRef?' under':' over')+' local ad</span>'
@@ -272,7 +300,7 @@ function card(row,i){
  const {name,url,group,city,price,photo,seen,source,clean,miles,headline,links}=row
  const pinned=saved.includes(url)
  const alt=group==='avoid'||group==='pending'
- const tag=group==='avoid'?'Flagged':clean?'Clean title reported':'Title unknown'
+ const tag=row.verified?'Title checked by you':row.owner?(row.claimedClean?'Seller claims clean · Check title':'Title unverified'):group==='avoid'?'Flagged':clean?'Clean title reported':'Title unknown'
  const details=Object.entries(links||{}).map(([label,href])=>anchor(href,label+' ↗')).join('')
  const photoTag=photo && /^(https:\/\/|data:image\/)/.test(photo)?'<img referrerpolicy="no-referrer" loading="lazy" src="'+esc(photo)+'" alt="'+esc(name)+'" onerror="this.remove()">':''
  const changed=(row.reviewPrice && row.reviewPrice!==price)?'<p class="pulse">Review price '+money(row.reviewPrice)+'</p>':''
@@ -288,9 +316,11 @@ function card(row,i){
  (warning?'<div class="sub warn">'+warning+'</div>':'')+
  '<p class="note">'+esc(row.note)+'</p>'+
  '<div class="actions">'+anchor(url,'Open '+source+' ↗','button')+(!row.inactive&&group!=='avoid'?'<button data-draft="'+i+'">Seller questions</button>':'')+'</div>'+
+ (row.owner&&!row.inactive&&group!=='avoid'?'<div class="actions"><button data-verify="'+i+'">'+(row.verified?'Undo title check':'Confirm clean title')+'</button>'+(owners.includes(row.url)?'<button data-owner="'+i+'">Undo owner</button>':'')+'</div>':'')+
  '<details><summary>Price history &amp; details</summary><div class="sub"><p>'+esc(row.body)+(row.mpg?' · '+row.mpg+' mpg combined, depending on drivetrain':'')+' · Listed or first indexed '+date(seen)+(row.vin?' · VIN '+esc(row.vin):'')+'</p>'+ref+historyText(row)+
  '<p>Fit factors · '+esc(reasons(row).map(([k,n])=>k+' '+(n>0?'+':'')+n).join(' · '))+'</p>'+
  (row.previous?'<p>Prior index price '+money(row.previous)+'</p>':'')+
+ (!row.owner&&!row.inactive&&group!=='avoid'&&group!=='dealer'?'<button data-owner="'+i+'">Mark as owner listing</button> ':'')+
  (row.manual?'<button data-delete="'+i+'">Remove my ad</button>':details)+'</div></details></div></article>'
 }
 $('filters').onclick=()=>{
@@ -298,8 +328,14 @@ $('filters').onclick=()=>{
  $('filters').setAttribute('aria-expanded',String(show))
  $('filters').textContent=show?'Hide filters':'Filter and sort'
 }
+function ownerHint(){
+ $('ownerHint').textContent=hasApi?'MarketCheck loads a live page on demand. Close the dialog to discard the results.':'For live MarketCheck results, configure the server key. Owner search links and manual entries work without it.'
+}
 function draw(){
+ $('ownersPanel').hidden=tab!=='owners'
+ ownerHint()
  const match=row=>
+  (!$('site').value||$('site').value===row.source) &&
   (!$('history').value || (row.clean && ($('history').value==='clean'||(row.accidents===0&&!row.damage)))) &&
   row.price<=+$('price').value&&row.distance<=+$('range').value&&row.miles<=+$('miles').value&&
   (!$('style').value||($('style').value==='Sedan')===(row.body==='Sedan'))&&
@@ -309,6 +345,7 @@ function draw(){
    if(id==='saved')return saved.includes(x.url)
    if(id==='past')return x.inactive
    if(x.inactive)return false
+   if(x.group==='owners')return id==='owners'
    if(id==='best')return shortlist(x)
    if(id==='fresh'||id==='drops')return x.group!=='avoid' && (id==='fresh'?x.fresh:x.drop)
    return x.group===id
@@ -342,14 +379,37 @@ document.querySelector('.toolbar').oninput=draw
 $('grid').onclick=e=>{
  const b=e.target.closest('button');if(!b)return
  if(b.id==='reset')return reset()
- const {pin,draft,delete:remove}=b.dataset
+ const {pin,draft,delete:remove,verify,owner}=b.dataset
+ if(owner!==undefined){
+   const u=shown[owner].url,undo=owners.includes(u)
+   owners=undo?owners.filter(x=>x!==u):[...owners,u]
+   confirmed=confirmed.filter(x=>x!==u)
+   if(!undo)tab='owners'
+   persist();reset();draw();return
+ }
+ if(verify!==undefined){
+   const row=shown[verify],u=row.url
+   if(row.verified){
+     confirmed=confirmed.filter(x=>x!==u)
+     saved=saved.filter(x=>x!==u)
+     tab='owners';persist();reset();draw();return
+   }
+   modal('Verify the title','<p>'+esc(row.name)+'</p><p>Confirm only after checking that the VIN matches the vehicle, the seller owns it, and the title is clean. This records your check on this browser.</p><button class="primary" id="verified">I checked the title · Save</button>')
+   $('verified').onclick=()=>{
+     confirmed=[...new Set([...confirmed,u])]
+     saved=[...new Set([...saved,u])]
+     persist();$('modal').close();tab='saved';reset();draw()
+   }
+   return
+ }
  if(pin!==undefined){
    const url=shown[pin].url
    saved=saved.includes(url)?saved.filter(x=>x!==url):[...saved,url]
+   if(!saved.includes(url))confirmed=confirmed.filter(x=>x!==url)
    persist();draw()
  }else if(remove!==undefined){
    const url=shown[remove].url
-   custom=custom.filter(x=>x.url!==url);saved=saved.filter(x=>x!==url);persist();draw()
+   custom=custom.filter(x=>x.url!==url);saved=saved.filter(x=>x!==url);confirmed=confirmed.filter(x=>x!==url);owners=owners.filter(x=>x!==url);persist();sourceOptions();draw()
  }else if(draft!==undefined){
    const r=shown[draft]
    const msg='Hi! Is the '+r.name+' still available for '+money(r.price)+' cash? Could you send the VIN and confirm the title is clean and in your name or dealership’s name? Any damage, warning lights, repairs needed or extra fees? '+(r.ask||'Do you have service records?')+' Would you be open to an independent pre-purchase inspection?'
@@ -363,29 +423,75 @@ $('grid').onclick=e=>{
 }
 $('search').onclick=()=>{
  const terms=['Honda Accord Touring 2.0T','Lexus IS 350 F Sport','Lexus GS 350','Infiniti Q50 3.7 Premium','Acura TLX V6 Advance','Honda Accord Touring V6','Accord 2.0T Touring','Mazda6 Grand Touring Reserve','Toyota Camry XSE V6','Subaru WRX Limited','Toyota Avalon Limited']
- modal('Run a Marketplace search','<p>In Facebook, choose a search location and confirm the '+$('range').value+'-mile radius. Confirm the price limit as well. Facebook can reset your filters.</p><div id="searchLinks">'+terms.map(t=>anchor('https://www.facebook.com/marketplace/atlanta/search/?'+new URLSearchParams({query:t,maxPrice:$('price').value,radius:$('range').value,sortBy:'creation_time_descend'}),t+' ↗','button')).join('')+'</div>')
+ const privateLinks=[
+   ['Craigslist · Lexus','https://atlanta.craigslist.org/search/cto?query=lexus&min_price=3000&max_price=19999&max_auto_miles=150000'],
+   ['Craigslist · Acura','https://atlanta.craigslist.org/search/cto?query=acura&min_price=3000&max_price=19999&max_auto_miles=150000'],
+   ['Craigslist · Infiniti','https://atlanta.craigslist.org/search/cto?query=infiniti&min_price=3000&max_price=19999&max_auto_miles=150000'],
+   ['Craigslist · Accord','https://atlanta.craigslist.org/search/cto?query=accord&min_price=3000&max_price=19999&max_auto_miles=150000'],
+   ['Autotrader · By owner','https://www.autotrader.com/cars-for-sale/by-owner/atlanta-ga'],
+   ['Cars.com · By owner','https://www.cars.com/shopping/atlanta-ga/for-sale-by-owner/'],
+   ['PrivateAuto','https://privateauto.com/buy/']]
+ modal('Search by owner','<div class="actions">'+privateLinks.map(([name,url])=>anchor(url,name+' ↗','button')).join('')+'</div><p>'+anchor('https://www.craigslist.org/about/help/account/features/alerts','Set up Craigslist email alerts ↗')+' and paste an original ad link with Add ad. Check the location and radius on each site.</p><h3>Facebook Marketplace</h3><p>In Facebook, choose a search location and confirm the '+$('range').value+'-mile radius. Confirm the price limit as well. Facebook can reset your filters.</p><div id="searchLinks">'+terms.map(t=>anchor('https://www.facebook.com/marketplace/atlanta/search/?'+new URLSearchParams({query:t,maxPrice:$('price').value,radius:$('range').value,sortBy:'creation_time_descend'}),t+' ↗','button')).join('')+'</div>')
+}
+$('ownerSearch').onclick=$('search').onclick
+$('modal').addEventListener('close',()=>{$('content').replaceChildren()})
+$('marketcheck').onclick=async()=>{
+ if(!live||!hasApi){
+   modal('MarketCheck setup','<p>Set MARKETCHECK_API_KEY in the server environment and restart the service. Use HTTPS and a dashboard password. The key stays on the server.</p>'+anchor('https://developers.marketcheck.com/pricing','Get a free API key ↗','button'))
+   return
+ }
+ modal('MarketCheck · By owner','<p id="lookup">Looking for owner listings within 60 miles…</p>')
+ const panel=$('lookup')
+ try{
+   const res=await fetch('/owners',{method:'POST',headers:{'X-Car-Finder':'refresh'}})
+   const result=await res.json()
+   if(!panel.isConnected)return
+   if(!res.ok){panel.textContent=result.error||'Search unavailable';return}
+   panel.textContent=result.rows.length+' matches on this page. Verify the title before comparing. These checks last until you close this window.'
+   for(const row of result.rows){
+     const div=document.createElement('div')
+     div.className='owner-result'
+     div.innerHTML='<strong>'+esc(row.name)+'</strong><p>'+money(row.price)+' · '+num(row.miles)+' mi · '+esc(row.city)+' ~'+num(Math.round(row.distance))+' mi</p>'+anchor(row.url,'Open ad ↗')+' <button>Confirm clean title</button>'
+     div.querySelector('button').onclick=e=>{
+       const done=e.target.textContent==='Title checked · Undo'
+       e.target.textContent=done?'Confirm clean title':'Title checked · Undo'
+       div.classList.toggle('guide',!done)
+     }
+     $('content').append(div)
+   }
+ }catch{panel.textContent='Could not reach the owner service.'}
 }
 $('add').onclick=()=>{
- modal('Add a Facebook ad','<p>Use the full Marketplace item link. This stays in your browser and goes to Unreviewed.</p><form id="manual"><div class="fields">'+
-  '<label class="wide">Facebook link<input type="url" name="url" required placeholder="https://www.facebook.com/marketplace/item/…"></label>'+
+ modal('Add a listing','<p>Use the original ad link from Facebook, Craigslist, PrivateAuto, Autotrader, Cars.com, CarGurus or eBay. Stored in this browser.</p><form id="manual"><div class="fields">'+
+  '<label class="wide">Listing link<input type="url" name="url" required placeholder="https://www.facebook.com/marketplace/item/…"></label>'+
   '<label class="wide">Year, make, model and trim<input name="car" maxlength="95" required placeholder="2016 Honda Accord Touring"></label>'+
   '<label>Price ($)<input name="cash" type="number" min="1" max="19999" required></label>'+
   '<label>Odometer (mi)<input name="odo" type="number" min="1" max="150000" required></label>'+
   '<label>City<input name="town" required maxlength="44"></label><label>Miles away<input name="dist" type="number" min="0" max="60" step="0.1" required></label>'+
+  '<label>Seller<select name="seller"><option value="">Unknown or dealer</option><option value="owner">Private owner</option></select></label>'+
   '<label>Body<select name="body"><option>Sedan</option><option>Other</option><option>Unknown</option></select></label>'+
   '<label>Title<select name="title"><option value="">Unknown</option><option value="clean">Claimed clean</option></select></label>'+
   '<label class="wide">Comparable price ($), optional<input name="comp" type="number" min="1" max="99999"></label>'+
-  '</div><p role="alert" id="error"></p><button class="primary">Add to Unreviewed</button></form>')
+  '</div><p role="alert" id="error"></p><button class="primary">Add listing</button></form>')
  $('manual').onsubmit=e=>{
   e.preventDefault()
-  const v=Object.fromEntries(new FormData(e.target)),url=facebookLink(v.url)
+  const v=Object.fromEntries(new FormData(e.target)),link=listingLink(v.url),url=link?.url
   const err=msg=>$('error').textContent=msg
-  if(!url)return err('Paste a full facebook.com/marketplace/item/ link.')
+  if(!url)return err('Use a supported direct ad link. Open email links first to remove tracking redirects.')
   if(!japanese.test(v.car)||redFlag.test(v.car))return err('Enter a Japanese make and a running car with no title brands.')
-  if(all().some(r=>r.url===url||r.links?.['Other FB link']===url))return err('This ad is already in the finder.')
-  custom.unshift({name:v.car.trim(),city:v.town.trim(),url,body:v.body,source:'Facebook',group:'inbox',price:+v.cash,guide:+v.comp||null,
+  const existing=all().find(r=>r.url===url||r.links?.['Other FB link']===url)
+  if(existing){
+    if(existing.sold)return err('Already archived as sold.')
+    if(v.seller!=='owner'||existing.inactive||existing.group==='avoid'||existing.group==='dealer'||existing.owner)
+      return err('This ad is already in the finder.')
+    owners=[...new Set([...owners,existing.url])]
+    persist();$('modal').close();tab='owners';reset();draw();return
+  }
+  const owner=v.seller==='owner'||link.source==='PrivateAuto'
+  custom.unshift({owner,name:v.car.trim(),city:v.town.trim(),url,body:v.body,source:link.source,group:owner?'owners':'inbox',price:+v.cash,guide:+v.comp||null,
    miles:+v.odo,distance:+v.dist,clean:v.title==='clean',manual:true,seen:new Date().toISOString().slice(0,10),headline:'Your addition',note:'Entered locally. Verify records and ask for the full cash price.'})
-  persist();$('modal').close();tab='inbox';reset();$('sort').value='seen';draw()
+  if(owner)owners=[...new Set([...owners,url])]
+  persist();sourceOptions();$('modal').close();tab=owner?'owners':'inbox';reset();$('sort').value='seen';draw()
  }
 }
 draw()
