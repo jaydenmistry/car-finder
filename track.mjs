@@ -77,9 +77,9 @@ export function view(state,reviewed){
     const prev=r.prices.at(-2), last=r.prices.at(-1)
     row.track={first:r.first,last:r.last,missing:r.missing,prices:r.prices,baseline:r.baseline}
     const recent=when=>Date.parse(state.updated)-Date.parse(when)<7*day
-    if(prev && last.price<prev.price && recent(last.at))row.drop=prev.price-last.price
-    row.fresh=!r.baseline && recent(r.first)
-    if(r.missing || Date.parse(state.updated)-Date.parse(r.last)>day)row.inactive=true
+    if(!row.sold && prev && last.price<prev.price && recent(last.at))row.drop=prev.price-last.price
+    row.fresh=!row.sold && !r.baseline && recent(r.first)
+    if(row.sold || r.missing || Date.parse(state.updated)-Date.parse(r.last)>day)row.inactive=true
     rows.set(id,row)
   }
   return [...rows.values()]

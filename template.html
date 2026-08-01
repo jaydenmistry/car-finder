@@ -197,7 +197,7 @@ const tabs={
  pending:['Check title','No clear title claim in the ad preview. Request the VIN first.'],
  other:['Other sites','Craigslist snapshot from Dec 28, 2026. Check current availability.'],
  avoid:['Flagged','Possible mileage conflict, modifications, prior damage or sale.'],
- past:['Missing','Absent from the last search or unchecked for over 24 hours. A missing result can be a search change, not a sale.']
+ past:['Archived','Confirmed sales and ads missing from recent checks. An absent listing may still be available.']
 }
 const stamp=s=>s?new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'never'
 let tab='best', saved=[], custom=[], storage=true, shown=[]
@@ -259,7 +259,7 @@ function comparison(){
  const ref=shown[0]
  const diff=(n,format)=>!n?'—':(n>0?'+':'−')+format(Math.abs(n))
  return '<table><caption>Compared with the first car in your current sort order</caption><thead><tr><th>Car</th><th>Ask</th><th>Difference</th><th>Mileage</th><th>Difference</th><th>Title</th><th>Last seen</th></tr></thead><tbody>'+
- shown.map(r=>'<tr><td>'+anchor(r.url,r.name)+'</td><td>'+money(r.price)+'</td><td class="diff">'+diff(r.price-ref.price,money)+'</td><td>'+num(r.miles)+'</td><td class="diff">'+diff(r.miles-ref.miles,num)+'</td><td>'+(r.group==='avoid'?'Flagged':r.clean?'Reported clean':'Unknown')+'</td><td>'+stamp(r.track?.last)+'</td></tr>').join('')+'</tbody></table>'
+ shown.map(r=>'<tr><td>'+anchor(r.url,r.name)+'</td><td>'+money(r.price)+'</td><td class="diff">'+diff(r.price-ref.price,money)+'</td><td>'+num(r.miles)+'</td><td class="diff">'+diff(r.miles-ref.miles,num)+'</td><td>'+(r.sold?'Sold':r.group==='avoid'?'Flagged':r.clean?'Reported clean':'Unknown')+'</td><td>'+stamp(r.track?.last)+'</td></tr>').join('')+'</tbody></table>'
 }
 function guide(row){
  if(row.drop)return '<span class="guide">↓ '+money(row.drop)+' this week</span>'
@@ -276,8 +276,8 @@ function card(row,i){
  const details=Object.entries(links||{}).map(([label,href])=>anchor(href,label+' ↗')).join('')
  const photoTag=photo && /^(https:\/\/|data:image\/)/.test(photo)?'<img referrerpolicy="no-referrer" loading="lazy" src="'+esc(photo)+'" alt="'+esc(name)+'" onerror="this.remove()">':''
  const changed=(row.reviewPrice && row.reviewPrice!==price)?'<p class="pulse">Review price '+money(row.reviewPrice)+'</p>':''
- const stateText=row.inactive?'Missing from recent checks':row.track?(row.fresh?'New · ':'')+'Seen '+stamp(row.track.last)+' ET':row.manual?'Manual entry':'Snapshot only'
- const warning=(row.accidents>0||row.damage)?'Damage or accident reported':miles>=100000?'Ask for service invoices':''
+ const stateText=row.sold?'Sold':row.inactive?'Missing from recent checks':row.track?(row.fresh?'New · ':'')+'Seen '+stamp(row.track.last)+' ET':row.manual?'Manual entry':'Snapshot only'
+ const warning=row.sold?'':(row.accidents>0||row.damage)?'Damage or accident reported':miles>=100000?'Ask for service invoices':''
  const ref=row.guide?'<p>'+ (row.manual?'Your reference':'KBB national private-party guide')+' · '+money(row.guide)+'. '+(row.manual?'':'Typical miles, good condition. No adjustment for this particular car.')+'</p>':''
  return '<article><figure><span>'+esc(name)+'</span>'+photoTag+
  '<span class="source">'+esc(source)+'</span><button data-pin="'+i+'" class="pin" aria-pressed="'+pinned+'">'+(pinned?'✓ Saved':'Save')+'</button></figure>'+
@@ -287,7 +287,7 @@ function card(row,i){
  '<div class="status">'+tag+' · '+stateText+'</div>'+
  (warning?'<div class="sub warn">'+warning+'</div>':'')+
  '<p class="note">'+esc(row.note)+'</p>'+
- '<div class="actions">'+anchor(url,'Open '+source+' ↗','button')+(group!=='avoid'?'<button data-draft="'+i+'">Seller questions</button>':'')+'</div>'+
+ '<div class="actions">'+anchor(url,'Open '+source+' ↗','button')+(!row.inactive&&group!=='avoid'?'<button data-draft="'+i+'">Seller questions</button>':'')+'</div>'+
  '<details><summary>Price history &amp; details</summary><div class="sub"><p>'+esc(row.body)+(row.mpg?' · '+row.mpg+' mpg combined, depending on drivetrain':'')+' · Listed or first indexed '+date(seen)+(row.vin?' · VIN '+esc(row.vin):'')+'</p>'+ref+historyText(row)+
  '<p>Fit factors · '+esc(reasons(row).map(([k,n])=>k+' '+(n>0?'+':'')+n).join(' · '))+'</p>'+
  (row.previous?'<p>Prior index price '+money(row.previous)+'</p>':'')+

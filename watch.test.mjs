@@ -79,3 +79,14 @@ test('a dollar off one ad counts while a larger cross-site gap does not',()=>{
   const next=step(first,2,[one,two,{...lexus,price:5833}])
   assert.deepEqual(view(next,[]).filter(r=>r.drop).map(r=>[r.url,r.drop]),[['same-ad',1]])
 })
+
+test('a confirmed sale stays archived even when the mirror resurfaces',()=>{
+  const review={...sample,group:'sold',sold:true,inactive:true,links:{'Other FB link':'mirror'}}
+  const first=step(null,1,[])
+  const seen=step(first,2,[{...sample,url:'mirror'}])
+  const [row]=view(step(seen,3,[{...sample,url:'mirror',price:10000}]),[review])
+  assert.equal(row.inactive,true)
+  assert.equal(row.fresh,false)
+  assert.equal(row.drop,undefined)
+  assert.equal(shortlist(row),false)
+})

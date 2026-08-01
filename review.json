@@ -1,10 +1,9 @@
 [
   {
     "name": "2014 Lexus IS 350 F Sport",
-    "group": "picks",
-    "headline": "Best trim and power match",
-    "note": "White over red with two keys reported. The seller describes an IS 350 F Sport despite an ambiguous IS F heading. I’d open at $14,500 and aim for $15,000 after inspection.",
-    "ask": "Can you confirm the factory F Sport package, drivetrain and both keys, and share the maintenance invoices?",
+    "group": "sold",
+    "headline": "Sold",
+    "note": "Reported sold. Retained for price history even if a search index still shows the ad.",
     "hp": 306,
     "guide": 16150,
     "body": "Sedan",
@@ -26,7 +25,9 @@
       "Fuel economy": "https://www.fueleconomy.gov/feg/bymodel/2014_Lexus_IS.shtml"
     },
     "file": "photos/1966137698159366.jpg",
-    "mpg": "21–22"
+    "mpg": "21–22",
+    "sold": true,
+    "inactive": true
   },
   {
     "name": "2014 Subaru Impreza WRX",

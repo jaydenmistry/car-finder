@@ -70,7 +70,7 @@ export function sortMatches(rows) {
 }
 
 export function shortlist(row){
-  if(!row.track || !row.clean || row.inactive || row.group==='avoid' ||
+  if(!row.track || !row.clean || row.sold || row.inactive || row.group==='avoid' ||
     row.body!=='Sedan' || row.damage || row.accidents>0 || row.rating==='HIGH' ||
     row.modified || (row.mpg && parseInt(row.mpg)<=15))return false
   return priority(row)>=60 && reasons(row).some(([k])=>k==='Power'||k==='Higher trim')
