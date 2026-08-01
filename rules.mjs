@@ -1,3 +1,4 @@
+export const searchMiles=60
 // Great-circle distance in miles. The fallback is a public city center.
 export function milesFrom(lat, lon, [latitude,longitude]=[34.00286,-84.1441]) {
   const rad = n => n * Math.PI/180
@@ -55,7 +56,7 @@ export function screen(item,now=Date.now(),center){
      !Number.isFinite(item.lat) || !Number.isFinite(item.lon) ||
      !item.city || !/[, ]GA$/i.test(item.city)) return null
   const distance=milesFrom(item.lat,item.lon,center)
-  if(distance>30) return null
+  if(distance>searchMiles) return null
   const name=item.name.replaceAll('\\/','/').replace(/\s+/g,' ').trim()
   const body=/coupe|convertible|roadster|miata|hatch|wagon|SUV|truck|pickup|\b[SG]X\b|Element|utility|4runner|tundra/i.test(name)
       ? 'Other' : /sedan|\b(?:IS|GS) ?(?:2\d\dt?|3\d\d)?\b|Q50|TLX|WRX|Avalon/i.test(name) ? 'Sedan' : 'Unknown'

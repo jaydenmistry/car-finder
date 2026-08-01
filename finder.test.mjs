@@ -18,7 +18,7 @@ test('direct links are normalized and unrelated domains are rejected',()=>{
     assert.equal(facebookLink(url),null)
 })
 test('reject missing data, out-of-range cars, suspicious titles and stale ads',()=>{
-  for(const change of [{lat:34.8},{lat:null},{lon:null},{city:'Rome, NY'},{price:20000},{price:1},
+  for(const change of [{lat:35.2},{lat:null},{lon:null},{city:'Rome, NY'},{price:20000},{price:1},
     {miles:150001},{miles:0},{miles:null},{seen:'2026-11-20'},{seen:'missing'},{name:'Ford Focus Sedan'},
     ...['$3000 DOWN','mechanic special','rebuilt','flood','no title','needs an engine'].map(s=>({name:item.name+' '+s}))]){
     assert.equal(screen({...item,...change},now),null,JSON.stringify(change))
@@ -36,7 +36,7 @@ test('reviewed records have distinct sources, photos, title flags and caps',()=>
   const data=JSON.parse(fs.readFileSync('review.json'))
   assert.equal(data.length,new Set(data.map(x=>x.url)).size)
   for(const x of data){
-    assert.ok(x.miles<=150000 && x.distance<=30 && x.price<20000)
+    assert.ok(x.miles<=150000 && x.distance<=60 && x.price<20000)
     assert.ok(fs.statSync(x.file).size>5000)
     if(x.group==='picks')assert.ok(x.clean && x.source==='Facebook' && parseInt(x.mpg)>15 && x.hp>200)
     if(x.source==='Facebook')assert.equal(facebookLink(x.url),x.url)
@@ -44,10 +44,17 @@ test('reviewed records have distinct sources, photos, title flags and caps',()=>
 })
 
 test('custom centers change the radius and reject invalid coordinates',()=>{
-  const point=parseCenter(' 33.5, -84.2 ')
-  assert.equal(milesFrom(33.5,-84.2,point),0)
+  const point=parseCenter(' 32.5, -84.2 ')
+  assert.equal(milesFrom(32.5,-84.2,point),0)
   assert.equal(screen(item,now,point),null)
   for(const value of ['1,',' ,1','not-a-number,0','0,0,0','91,0','0,-181',[0,null]]){
     assert.throws(()=>parseCenter(value),/Search center/)
   }
+})
+
+test('include the outer thirty miles without expanding the age limit',()=>{
+  const outer=screen({...item,lat:34.75},now)
+  assert.ok(outer.distance>30 && outer.distance<=60)
+  assert.equal(screen({...item,lat:34.9},now),null)
+  assert.equal(screen({...item,seen:'2026-11-25'},now),null)
 })

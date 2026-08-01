@@ -1,9 +1,10 @@
+import { searchMiles } from './rules.mjs'
 import { cityDistance } from './location.mjs'
 
-export const searches=['honda/accord:touring','lexus/is','lexus/gs','lexus/es','toyota/avalon','acura/tlx','toyota/camry:xse','mazda/mazda6','honda/accord:sport']
+export const searches=['honda/accord:touring','lexus/is','lexus/gs','lexus/es','toyota/avalon','acura/tlx','toyota/camry:xse','mazda/mazda6','honda/accord:sport','lexus/is:is-350','honda/accord:ex-l','infiniti/q50','toyota/camry:xle','acura/ilx','lexus/ls','lexus/rc']
 export function searchURL(key){
   const [model,trim]=key.split(':')
-  return 'https://www.truecar.com/used-cars-for-sale/listings/'+model+'/price-below-20000/location-alpharetta-ga/?searchRadius=30'+(trim?'&trim='+trim:'')
+  return 'https://www.truecar.com/used-cars-for-sale/listings/'+model+'/price-below-20000/location-alpharetta-ga/?searchRadius=75'+(trim?'&trim='+trim:'')
 }
 
 // Parse the public listing cards already included in the search page.
@@ -21,7 +22,7 @@ export function parseDealerPage(text,key){
     const distance=cityDistance(d.dealerCity)
     if(distance===null || !/^[A-HJ-NPR-Z0-9]{17}$/.test(v.vin||''))continue
     const miles=v.mileage,price=Math.round(r.pricing?.listPrice),mpg=v.mpg?.combined
-    if(!(price>=3000 && price<20000 && miles>=1000 && miles<=150000 && distance<=30) || (mpg && mpg<=15))continue
+    if(!(price>=3000 && price<20000 && miles>=1000 && miles<=150000 && distance<=searchMiles) || (mpg && mpg<=15))continue
     const date=d.listedAt?.slice(0,10)
     if(!date || !Number.isFinite(Date.parse(date)))continue
     const photo=Object.values(r).find(x=>x?.__typename==='ListingImageConnection')?.edges?.[0]?.node?.url

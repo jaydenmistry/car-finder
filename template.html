@@ -150,7 +150,7 @@ h1{font-size:clamp(28px,3.1vw,42px)}
 <header><div>
 <div class="top"><div class="brand"><svg viewBox="0 0 44 29" aria-hidden="true"><path d="M3 20v-6l6-2 6-8h14l7 8 5 2v6h-5m-8 0H16m-8 0H3m6-8h26M22 4v8"/><circle cx="12" cy="21" r="4"/><circle cx="32" cy="21" r="4"/></svg>Car Finder</div>
 <div class="actions"><button class="secondary" id="search">Search Facebook ↗</button><button id="add">+ Add ad</button></div></div>
-<div class="hero"><div><div class="eyebrow">30-mile radius &nbsp; / &nbsp; Local listings</div>
+<div class="hero"><div><div class="eyebrow">60-mile radius &nbsp; / &nbsp; Local listings</div>
 <h1>Japanese car watch</h1><p>Quick sedans · Higher trims · Lexus and Accord Touring 2.0T</p></div>
 <div id="run"><div><p id="summary"></p><p id="health">Snapshot · Open the local dashboard for hourly checks</p></div><button class="secondary" id="sync" hidden>Check now</button></div></div>
 <div id="stats" aria-label="Watchlist views"></div><div id="updates" role="status"></div></div></header>
@@ -158,7 +158,7 @@ h1{font-size:clamp(28px,3.1vw,42px)}
 <button id="filters" aria-expanded="false">Filter and sort</button><div class="toolbar">
 <label class="grow">Find a car<input id="term" type="search" placeholder="Model, trim or city"></label>
 <label>Asking price<select id="price"><option value="19999">Under $20,000</option><option value="15000">$15,000 or less</option><option value="12000">$12,000 or less</option><option value="10000">$10,000 or less</option></select></label>
-<label>Distance<select id="range"><option value="30">Within 30 mi</option><option value="20">Within 20 mi</option><option value="15">Within 15 mi</option><option value="10">Within 10 mi</option></select></label>
+<label>Distance<select id="range"><option value="60">Within 60 mi</option><option value="45">Within 45 mi</option><option value="30">Within 30 mi</option><option value="20">Within 20 mi</option><option value="15">Within 15 mi</option><option value="10">Within 10 mi</option></select></label>
 <label>Mileage<select id="miles"><option value="150000">Up to 150k</option><option value="125000">Up to 125k</option><option value="100000">Up to 100k</option><option value="75000">Up to 75k</option></select></label>
 <label>History<select id="history"><option value="">All reports</option><option value="clean">Clean title</option><option value="clear">No reports of damage</option></select></label>
 <label>Body<select id="style"><option value="">Any style</option><option>Sedan</option><option value="other">Other styles</option></select></label>
@@ -214,7 +214,7 @@ function coverage(){
  const failures=data.pages.filter(p=>p.error).map(p=>p.key)
  $('updates').textContent=[data.error,failures.length?'Dealer check failed for '+failures.join(', ')+'. Prior results retained.':''].filter(Boolean).join(' ')
  $('summary').textContent=data.rows.filter(r=>r.track&&!r.inactive).length+' tracked · Checked '+stamp(data.updated)+' ET'
- $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. TrueCar searches rotate by model. Each check reads one batch per search. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 30 miles. Source checks can miss cars.'
+ $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. TrueCar searches rotate by model. Each check reads one batch per search. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 60 miles. Source checks can miss cars.'
  $('pages').textContent=data.pages.map(p=>p.key+' · '+stamp(p.checked)+' ET').join('   /   ')
 }
 const live=['http:','https:'].includes(location.protocol)
@@ -371,7 +371,7 @@ $('add').onclick=()=>{
   '<label class="wide">Year, make, model and trim<input name="car" maxlength="95" required placeholder="2016 Honda Accord Touring"></label>'+
   '<label>Price ($)<input name="cash" type="number" min="1" max="19999" required></label>'+
   '<label>Odometer (mi)<input name="odo" type="number" min="1" max="150000" required></label>'+
-  '<label>City<input name="town" required maxlength="44"></label><label>Miles away<input name="dist" type="number" min="0" max="30" step="0.1" required></label>'+
+  '<label>City<input name="town" required maxlength="44"></label><label>Miles away<input name="dist" type="number" min="0" max="60" step="0.1" required></label>'+
   '<label>Body<select name="body"><option>Sedan</option><option>Other</option><option>Unknown</option></select></label>'+
   '<label>Title<select name="title"><option value="">Unknown</option><option value="clean">Claimed clean</option></select></label>'+
   '<label class="wide">Comparable price ($), optional<input name="comp" type="number" min="1" max="99999"></label>'+
