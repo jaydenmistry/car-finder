@@ -1,3 +1,4 @@
+import { ownerSearch } from './marketcheck.mjs'
 import { files } from './paths.mjs'
 import { timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -32,6 +33,9 @@ function dashboardAuth(password){
 const authorized=dashboardAuth(process.env.CAR_FINDER_PASSWORD)
 // The refresh worker and browser do not need the dashboard password.
 delete process.env.CAR_FINDER_PASSWORD
+const apiKey=process.env.MARKETCHECK_API_KEY?.trim()
+delete process.env.MARKETCHECK_API_KEY
+let nextLookup=0
 const hour=3600000
 let lastAttempt=0, busy=false, failed=false
 await build()
@@ -61,8 +65,15 @@ const server=createServer(async (req,res)=>{
     return send(401,{error:'Sign in required'})
   }
   try{
-    if(req.url==='/refresh' && req.method==='POST'){
+    if(['/refresh','/owners'].includes(req.url) && req.method==='POST'){
       if(req.headers.origin!==origin || req.headers['x-car-finder']!=='refresh')return send(403,{})
+      if(req.url==='/owners'){
+        if(!apiKey)return send(503,{error:'Set MARKETCHECK_API_KEY on the server to enable private searches.'})
+        if(Date.now()<nextLookup)return send(429,{error:'Please wait a minute before another private search.'})
+        nextLookup=Date.now()+60000
+        try{return send(200,{rows:await ownerSearch(apiKey)})}
+        catch{return send(502,{error:'MarketCheck could not return listings. Check your plan, key and quota.'})}
+      }
       return send(200,{started:check()})
     }
     if(req.method!=='GET')return send(405,{})
@@ -70,7 +81,7 @@ const server=createServer(async (req,res)=>{
     if(req.url==='/data')return send(200,await snapshot())
     if(req.url==='/status'){
       const state=await readOr(files.tracking,{})
-      return send(200,{busy,failed,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
+      return send(200,{busy,failed,ownerSearch:!!apiKey,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
     }
     send(404,{})
   }catch(e){console.error(e.message);send(503,{error:'Unable to read dashboard data'})}
