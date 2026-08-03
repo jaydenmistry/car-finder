@@ -146,7 +146,7 @@ h1{font-size:clamp(28px,3.1vw,42px)}
  .hero p{font-size:12px}
 }
 #ownersPanel{padding:14px;background:#e4efe9;border-radius:10px;margin:0 0 12px}
-#ownersPanel .actions{max-width:530px}
+#ownersPanel .actions{max-width:705px}
 #ownerHint{margin-top:8px}
 .owner-result{border-top:1px solid var(--line);padding:12px 0}
 .owner-result p{margin:5px 0}
@@ -173,7 +173,7 @@ dialog{max-height:88vh}
 <label>Body<select id="style"><option value="">Any style</option><option>Sedan</option><option value="other">Other styles</option></select></label>
 <label>Sort by<select id="sort"><option value="default">Recommended</option><option value="price">Lowest price</option><option value="miles">Lowest mileage</option><option value="distance">Closest</option><option value="seen">Newest indexed</option><option value="cuts">Largest cut</option><option value="guide">KBB price gap</option></select></label>
 </div>
-<div id="ownersPanel" hidden><div class="actions"><button id="ownerSearch">Owner search links ↗</button><button id="marketcheck">Check MarketCheck</button></div><p id="ownerHint" class="sub"></p></div>
+<div id="ownersPanel" hidden><div class="actions"><button id="ownerSearch">Owner search links ↗</button><button id="pasteAlert">Paste alert</button><button id="marketcheck">Check MarketCheck</button></div><p id="ownerHint" class="sub"></p></div>
 <div id="context" role="status"></div>
 <div id="compare"></div><section id="grid" aria-label="Results"></section>
 </main>
@@ -371,7 +371,7 @@ function reset(){
  $('term').value='';draw()
 }
 function modal(title,content){
- $('heading').textContent=title;$('content').innerHTML=content;$('modal').showModal()
+ $('heading').textContent=title;$('content').innerHTML=content;if(!$('modal').open)$('modal').showModal()
 }
 $('close').onclick=()=>$('modal').close()
 $('stats').onclick=$('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;draw()}}
@@ -461,7 +461,36 @@ $('marketcheck').onclick=async()=>{
    }
  }catch{panel.textContent='Could not reach the owner service.'}
 }
-$('add').onclick=()=>{
+$('pasteAlert').onclick=()=>{
+ modal('Paste a saved-search alert','<p>Paste the email or a list of ad links. Only direct listing links are recognized. The text stays in this window. Only the ad you add is saved in this browser.</p><textarea id="alertText" aria-label="Alert text" maxlength="80000" placeholder="Paste text with listing links"></textarea><div id="adLinks"></div>')
+ function showLinks(text){
+   const links=new Map()
+   for(const match of text.slice(0,80000).matchAll(/https:\/\/[^\s<>"']+/gi)){
+     const link=listingLink(match[0].replaceAll('&amp;','&').replace(/[.,;)]+$/,''))
+     if(link)links.set(link.url,link)
+   }
+   const container=$('adLinks')
+   container.textContent=links.size?'Choose an ad to enter its details.':'No supported links yet. Open tracking links in your browser and copy the final ad URL.'
+   for(const link of [...links.values()].slice(0,30)){
+     const row=document.createElement('div')
+     row.className='owner-result'
+     row.innerHTML=anchor(link.url,link.source+' · '+link.url.split('/').filter(Boolean).at(-1).slice(-12)+' ↗')+' <button>Use this link</button>'
+     row.querySelector('button').onclick=()=>addListing(link.url)
+     container.append(row)
+   }
+ }
+ $('alertText').onpaste=e=>{
+   const markup=e.clipboardData?.getData('text/html')||''
+   if(!markup)return
+   e.preventDefault()
+   const text=e.clipboardData.getData('text/plain')
+   $('alertText').value=text.slice(0,80000)
+   showLinks(markup+' '+text)
+ }
+ $('alertText').oninput=e=>showLinks(e.target.value)
+}
+$('add').onclick=()=>addListing()
+function addListing(prefill=''){
  modal('Add a listing','<p>Use the original ad link from Facebook, Craigslist, PrivateAuto, Autotrader, Cars.com, CarGurus or eBay. Stored in this browser.</p><form id="manual"><div class="fields">'+
   '<label class="wide">Listing link<input type="url" name="url" required placeholder="https://www.facebook.com/marketplace/item/…"></label>'+
   '<label class="wide">Year, make, model and trim<input name="car" maxlength="95" required placeholder="2016 Honda Accord Touring"></label>'+
@@ -473,6 +502,8 @@ $('add').onclick=()=>{
   '<label>Title<select name="title"><option value="">Unknown</option><option value="clean">Claimed clean</option></select></label>'+
   '<label class="wide">Comparable price ($), optional<input name="comp" type="number" min="1" max="99999"></label>'+
   '</div><p role="alert" id="error"></p><button class="primary">Add listing</button></form>')
+ $('manual').elements.url.value=prefill
+ if(prefill.includes('/cto/')||prefill.startsWith('https://privateauto.com/'))$('manual').elements.seller.value='owner'
  $('manual').onsubmit=e=>{
   e.preventDefault()
   const v=Object.fromEntries(new FormData(e.target)),link=listingLink(v.url),url=link?.url
