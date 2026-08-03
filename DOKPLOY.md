@@ -24,6 +24,16 @@ Set `CAR_FINDER_CENTER` in Dokploy’s Environment panel to a comma-separated la
 
 For a local installation, export the same variable before starting Node or use an ignored `location.local.json` file with a `center` array of two numbers. The environment takes precedence. Keep local settings and history archives private.
 
+## Optional MarketCheck search
+
+1. Create a [free MarketCheck account](https://developers.marketcheck.com/pricing) and check your plan’s limits. Use the free plan if you want to avoid paid usage.
+2. Set `MARKETCHECK_API_KEY` in the Dokploy environment and redeploy. Keep the dashboard password enabled for internet access. For a local installation, set the variable in the environment of the running Node service. A Git checkout needs no key to run the regular tracker.
+3. Open **Owners → Check MarketCheck**. The button requests a single page of up to 50 private-party listings. The server limits this lookup to once per minute. The hourly scheduler never calls this API.
+
+The server sends a search point rounded to one decimal place, a slightly wider radius and the vehicle filters to MarketCheck. It reapplies the 60-mile limit locally using listing coordinates or city centers. The key stays on the server. Listings without a usable link, location, price or mileage are skipped.
+
+The [MarketCheck terms](https://developers.marketcheck.com/terms) limit caching. These results do not enter the price history, saved ads, local storage, or HTML snapshot. Closing the dialog clears them. Owner leads from other sources follow the regular review workflow.
+
 ## Operation
 
 - Keep **one replica**. The scheduler and the JSON files assume a single writer. No cron job, database or additional Playwright service is necessary.

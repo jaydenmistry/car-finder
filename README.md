@@ -1,12 +1,12 @@
 # Car Finder
 
-Car Finder tracks used cars across a public Facebook Marketplace index and TrueCar. Its self-hosted dashboard shows what changed since the last scan and why each car made the shortlist.
+Car Finder tracks Japanese cars across marketplaces and dealer inventories. Its self-hosted dashboard shows what changed since the last scan and why each car made the shortlist.
 
 **[Run locally](#run-locally)** · **[Explore the ranking rules](rules.mjs)** · **[Read the tests](watch.test.mjs)** · **[Deploy on Dokploy](DOKPLOY.md)**
 
 ![Car Finder dashboard showing three car listings with mileage, asking prices, market comparisons and saved selections](docs/dashboard.jpg)
 
-*One live run tracked **200 active listings** (93 Marketplace and 107 TrueCar) and shortlisted **11**. The preview uses a public reference point and hides city names.*
+*One live run tracked **370 active ads** and shortlisted **19**. Four additional sites surfaced **45 distinct VINs** absent from the Facebook and TrueCar results. The preview uses a public reference point and hides city names.*
 
 ## What counts as a price drop?
 
@@ -23,7 +23,7 @@ The VIN identifies the vehicle. The listing URL identifies the offer. Keeping th
 
 | Stage | Implementation |
 | --- | --- |
-| **Collect** | [Playwright](refresh.mjs) reads a public index of Facebook Marketplace ads. A separate [TrueCar parser](dealers.mjs) extracts dealer inventory from search pages. After the initial scan, the hourly worker rotates through two of nine dealer searches per run. |
+| **Collect** | [Playwright](refresh.mjs) reads public search results for Facebook Marketplace and rotates through five more sources on CarSearch.Pro. A separate [TrueCar parser](dealers.mjs) extracts dealer inventory from search pages. After the initial scan, the hourly worker rotates through three of sixteen dealer searches per run. |
 | **Screen** | [Distance and eligibility checks](rules.mjs) filter by radius, budget, mileage and title language. The [server](location.mjs) computes straight-line distances without embedding the configured search coordinates in the page. |
 | **Track** | [Listing history](track.mjs) records distinct asking prices. The first scan establishes a baseline. If an ad disappears, its history stays available for 180 days so a returning ad can resume its timeline. |
 | **Rank** | [Scoring rules](rules.mjs) show the point contribution of mileage, model year, trim, performance and price. Known damage can disqualify a car even when its title is clean. |
@@ -34,6 +34,20 @@ The VIN identifies the vehicle. The listing URL identifies the offer. Keeping th
 - **Single writer, persistent state.** A [Node.js server](server.mjs) starts a separate refresh process. A file lock prevents overlapping checks, and each JSON file is replaced by an atomic rename. This keeps deployment simple for a single replica. Multiple writers would need coordinated storage.
 - **Failure isolation.** A failed search retains its previous results. The dashboard shows source timestamps and warnings so a stale feed is visible even when the server is healthy.
 - **Deployment checks.** In a Docker deployment test, all three state files matched byte for byte after replacing the container. The [HTTP tests](server.test.mjs) exercise authentication, origin checks and coordinate privacy. [Browser tests](browser-test.mjs) cover filtering, saving and comparison at desktop and mobile widths.
+
+## Finding owner listings
+
+The **Owners** queue holds leads until you check the title. Confirming a clean title moves the ad to **Saved**. You can undo the check. Both actions stay in your browser. For listings with an unknown seller, use **Price history & details → Mark as owner listing** once you verify ownership.
+
+| Source | How it enters the dashboard |
+| --- | --- |
+| Facebook Marketplace | Hourly [CarSearch.Pro](https://carsearch.pro/) index searches by make. Seller type is unknown by default. |
+| PrivateAuto, Autotrader, Cars.com, CarGurus, eBay Motors | Two index searches rotate each hour. PrivateAuto results go to Owners. Other results go to Unreviewed unless flagged. Auction bids and detected title brands are excluded. |
+| Craigslist | Reviewed snapshots and manual entries. [Set up saved-search alerts](https://www.craigslist.org/about/help/account/features/alerts) and use **Owners → Paste alert** to extract supported direct links. Open tracking redirects separately. The app never connects to your mailbox. |
+| MarketCheck | Optional [private-party lookup](https://docs.marketcheck.com/docs/api/cars/inventory/private-party-search) on demand. Results and checks disappear when you close the dialog. See [setup and privacy](DOKPLOY.md#optional-marketcheck-search). |
+| TrueCar | Direct dealer search results with reported clean titles. Matching VINs link to other offers and share history warnings. |
+
+The **Source** filter separates offers from different sites. Counts represent ads, so a vehicle may appear more than once. A confirmed sold ad remains archived even if its mirror resurfaces. The initial time the tracker sees an ad can differ from the date it was posted.
 
 ## Run locally
 
@@ -47,7 +61,7 @@ npm start
 
 Open the URL printed by the server. The first scan starts automatically. While it runs, open **Marketplace** to see the reviewed examples. Save two cars and open **Saved** to compare them.
 
-The bundled searches cover Japanese cars in one regional market. Set `CAR_FINDER_CENTER` privately as a comma-separated latitude and longitude to move the 30-mile search radius within that market. Use a public landmark for shared dashboards, since displayed distances can reveal an approximate search area.
+The bundled searches cover Japanese cars in one regional market. Set `CAR_FINDER_CENTER` privately as a comma-separated latitude and longitude to move the 60-mile search radius within that market. Use a public landmark for shared dashboards, since displayed distances can reveal an approximate search area.
 
 | Command | Purpose |
 | --- | --- |
@@ -60,4 +74,4 @@ For continuous operation, see the [Docker Compose and Dokploy guide](DOKPLOY.md)
 
 ## Coverage and limits
 
-Each search reads one batch of public results. The Marketplace index can lag or omit ads. Dealer history, title claims and manually reviewed notes may disagree. The score measures fit for the configured preferences. Verify the VIN, service records and total price before making an offer.
+Each automatic search reads one batch of public results. The [regional lookup table](cities.json) includes city centers from the [US Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) and public listing areas. The Marketplace index can lag or omit ads. Dealer history, title claims and manually reviewed notes may disagree. The score measures fit for the configured preferences. Verify the VIN, service records and total price before making an offer.
