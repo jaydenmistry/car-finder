@@ -34,6 +34,24 @@ try {
   assert.match(await p.inputValue('#manual [name="url"]'),/1234567890/)
   await p.click('#close')
   assert.ok(!(await p.evaluate(()=>JSON.stringify(localStorage))).includes('Test message'))
+  if(process.env.TEST_URL){
+    await p.route('**/owners',route=>route.fulfill({json:{rows:[{
+      city:'Example',name:'Sample owner listing',price:11000,miles:93000,distance:31,
+      url:'https://example.org/transient-ad'
+    }]}}))
+    await p.route('**/status',async route=>{
+      const response=await route.fetch()
+      await route.fulfill({json:{...await response.json(),ownerSearch:true}})
+    })
+    await p.evaluate(()=>window.dispatchEvent(new Event('focus')))
+    await p.waitForFunction(()=>document.querySelector('#ownerHint').textContent.includes('on demand'))
+    await p.click('#marketcheck')
+    await p.click('.owner-result button')
+    assert.match(await p.innerText('.owner-result button'),/Title checked/)
+    await p.click('#close')
+    await p.waitForFunction(()=>!document.querySelector('.owner-result'))
+    assert.ok(!(await p.evaluate(()=>JSON.stringify(localStorage))).includes('transient-ad'))
+  }
   await p.click('[data-tab="picks"]')
   assert.deepEqual(errors,[])
   assert.equal(await p.locator('article').count(),5)

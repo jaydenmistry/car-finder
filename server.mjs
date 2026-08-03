@@ -46,7 +46,7 @@ function check(){
   if(busy || (Date.now()-lastAttempt<60000))return false
   busy=true
   lastAttempt=Date.now()
-  const child=spawn(process.execPath,['refresh.mjs'],{stdio:'inherit',timeout:300000})
+  const child=spawn(process.execPath,['refresh.mjs'],{stdio:'inherit',timeout:600000})
   child.on('error',err=>console.error('Check failed',err.message))
   child.on('close',code=>{busy=false;failed=code!==0;console.log('Check completed',new Date().toISOString(),code)})
   return true

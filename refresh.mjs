@@ -28,7 +28,13 @@ async function search(page,source,make=''){
     set('MaxPrice',19999)
     set('Terms',', GA')
     set('Sort','newest')
-    await performSearch()
+    // page.evaluate itself has no Playwright action timeout.
+    let timer
+    try{
+      await Promise.race([performSearch(),new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(Error('Index search timed out')),60000)
+      })])
+    }finally{clearTimeout(timer)}
     return originalSearchResults.filter(x=>source.split(',').includes(x.source) && x.status==='active')
       .map(x=>({name:x.title,price:x.price,miles:x.mileage,city:x.location,
         lat:x.latitude,lon:x.longitude,id:x.id,url:x.listing_url,vin:x.vin,

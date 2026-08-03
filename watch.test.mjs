@@ -102,4 +102,6 @@ test('matching VINs share warnings but keep separate amounts',()=>{
  assert.equal(b.group,'avoid')
  assert.equal(shortlist(b),false)
  assert.match(b.note,/2 reported/)
+ const [,original]=view(step(null,1,[second,flagged]),[])
+ assert.equal(original.note,'Known accidents')
 })

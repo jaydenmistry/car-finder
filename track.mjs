@@ -92,11 +92,12 @@ export function view(state,reviewed){
   }
   for(const offers of vehicles.values()){
     if(offers.length<2)continue
+    const evidence=offers.filter(r=>r.accidents>0||r.damage||r.group==='avoid'||r.sold)
     for(const row of offers){
       const others=offers.filter(r=>r!==row)
-      const risk=others.find(r=>r.accidents>0||r.damage||r.group==='avoid'||r.sold)
+      const risk=evidence.find(r=>r!==row)
       if(risk){
-        row.damage=true
+        if(risk.damage||risk.accidents>0)row.damage=true
         row.group='avoid'
         row.note='Same VIN on '+risk.source+': '+(risk.accidents>0?risk.accidents+' reported accident(s).':'History or availability warning.')+' '+row.note
       }

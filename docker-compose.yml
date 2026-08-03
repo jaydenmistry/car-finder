@@ -3,7 +3,7 @@ services:
     build: .
     init: true
     restart: unless-stopped
-    stop_grace_period: 5m15s
+    stop_grace_period: 10m15s
     expose:
       - "8426"
     environment:
