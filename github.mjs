@@ -33,3 +33,17 @@ export function githubOAuth(origin,clientID,secret,request=fetch){
     }
   }
 }
+
+// Resolve once, at invitation time. A renamed or reused handle cannot transfer access.
+export async function findGithubUser(input,request=fetch){
+  const login=input.trim().replace(/^@/,'')
+  if(!/^[a-z\d][a-z\d-]{0,38}$/i.test(login))return
+  const res=await request('https://api.github.com/users/'+login,{
+    headers:{Accept:'application/json','User-Agent':'Car-Finder'},redirect:'error',signal:AbortSignal.timeout(10000)
+  })
+  if(res.status===404)return
+  if(!res.ok)throw Error('GitHub unavailable')
+  const user=await res.json()
+  if(user.type==='User'&&user.login.toLowerCase()===login.toLowerCase()&&Number.isSafeInteger(user.id)&&user.id>0)
+    return {github:user.id,login:user.login}
+}
