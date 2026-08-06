@@ -13,3 +13,5 @@ feed.json
 !.env.example
 car-history.tar.gz
 location.local.json
+
+auth.sqlite*

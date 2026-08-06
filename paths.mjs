@@ -6,6 +6,7 @@ const root=fileURLToPath(new URL('.',import.meta.url))
 const dir=resolve(root,process.env.CAR_FINDER_DATA_DIR || '.')
 export const prepareData=()=>mkdir(dir,{recursive:true})
 export const files={
+  auth:resolve(dir,'auth.sqlite'),
   feed:resolve(dir,'feed.json'),
   dealers:resolve(dir,'dealers.json'),
   tracking:resolve(dir,'tracking.json'),
