@@ -12,7 +12,8 @@ RUN npm ci --omit=dev --no-fund --no-audit \
     && rm -rf /var/lib/apt/lists/* /root/.npm \
     && mkdir -p /data && chown node:node /data
 
-COPY *.mjs cities.json review.json template.html ./
+COPY *.mjs cities.json review.json home.html template.html ./
+COPY public/ ./public/
 COPY photos/ ./photos/
 
 USER node

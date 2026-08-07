@@ -5,6 +5,9 @@
 !cities.json
 !review.json
 !template.html
+!home.html
+!public/
+!public/**
 !photos/
 !photos/**
 *.test.mjs
