@@ -1,0 +1,70 @@
+@font-face{font-family:Inter Tight;src:url(/regular.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Inter Tight;src:url(/italic.woff2) format('woff2');font-weight:100 900;font-style:italic;font-display:swap}
+:root{color-scheme:dark;--mint:#92f9d3;--bg:#070b0f;--line:#ffffff29;--wrap:min(87%,1560px)}
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+body{font:16px/1.5 'Inter Tight',Arial,sans-serif;color:#f7fafb;background:var(--bg);min-height:100svh;display:flex;flex-direction:column}
+a,button{color:inherit;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:10px}
+button,input{border:1px solid #ffffff50;background:#0c141955;font:inherit;border-radius:10px;padding:12px 20px}
+button{cursor:pointer;font-weight:600;transition:background .2s,transform .2s}
+button:disabled{cursor:wait;opacity:.65}
+button:not(:disabled):hover{background:#ffffff20}
+button:not(:disabled):active{transform:scale(.97)}
+:focus-visible{outline:3px solid #8acbff;outline-offset:4px}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.symbols{position:absolute;width:0;height:0}
+.scene{position:relative;isolation:isolate;flex:auto;display:flex;flex-direction:column;min-height:clamp(550px,45vw,1000px)}
+.photo{position:absolute;inset:50% 0 auto;transform:translateY(-50%);height:min(46vw,100%);z-index:-1;background:linear-gradient(180deg,#05090d99,transparent 23%,transparent 79%,var(--bg) 100%),linear-gradient(90deg,#060b10ee,#060b10c9 25%,transparent 56%),url(/lexus.webp) right center / 92% auto no-repeat;mask-image:linear-gradient(to bottom,transparent 0,#000 15%,#000 82%,transparent 100%)}
+header,main,footer>div{width:var(--wrap);margin:0 auto}
+header,nav,footer>div,section{display:flex;align-items:center}
+header{justify-content:space-between;padding:clamp(22px,2.3vw,38px) 0}
+.wordmark{font-size:25px;font-weight:720;letter-spacing:-.025em}
+nav{gap:32px}
+.source{font-weight:530;font-size:15px}
+.source:hover{color:var(--mint)}
+.small{font-size:15px;line-height:1.25;padding:12px 21px;gap:15px;backdrop-filter:blur(10px)}
+.small svg{width:16px;height:16px}
+main{flex:1;display:flex;align-items:center;padding:38px 0 clamp(62px,6vw,110px)}
+.kicker{display:flex;align-items:center;gap:13px;text-transform:uppercase;letter-spacing:.17em;color:var(--mint);font:600 clamp(10px,.8vw,14px)/1.25 'Inter Tight',sans-serif;margin-bottom:24px}
+.kicker span{height:2px;width:34px;background:currentColor}
+h1{font-size:min(5.32vw,96px);line-height:1.035;letter-spacing:-.028em;word-spacing:.01em;font-weight:670}
+em{font-weight:610;color:var(--mint)}
+.intro p{max-width:min(31vw,460px);font-size:clamp(17px,1.34vw,23px);color:#c9cfd6;line-height:1.55;margin:24px 0 32px;text-wrap:pretty}
+.primary{background:var(--mint);border:1px solid transparent;color:#05231e}
+.primary:not(:disabled):hover{background:#beffe7}
+.intro button{padding:16px 29px;gap:39px;font-size:17px;line-height:1.3}
+.intro button svg{transition:transform .2s}
+.intro button:hover svg{transform:translateX(4px)}
+footer>div{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding:clamp(35px,3.4vw,62px) 0}
+section{gap:clamp(16px,1.6vw,30px)}
+section+section{border-left:1px solid var(--line);padding-left:clamp(20px,4vw,75px)}
+section svg{width:clamp(29px,2.4vw,43px);height:auto;stroke-width:1.7;color:var(--mint)}
+section h2{font-weight:590;font-size:clamp(17px,1.28vw,22px);letter-spacing:-.01em}
+section p{margin-top:3px;font-size:clamp(14px,1.06vw,18px);color:#a4aeb7}
+dialog{background:#10171d;border:1px solid var(--line);border-radius:23px;padding:36px;color:white;width:min(420px,92%);box-shadow:0 24px 100px #0008}
+dialog::backdrop{background:#01060bc2;backdrop-filter:blur(12px)}
+.close{position:absolute;top:18px;right:18px;border:0;padding:8px}
+dialog h2{font-size:29px;letter-spacing:-.035em;margin-top:22px;font-weight:660}
+dialog p{color:#b6c1c9;margin-top:8px}
+dialog button:not(.close),dialog input{width:100%;margin-top:12px}
+#hint{margin-bottom:15px}
+label{font-size:14px}
+dialog input{font-size:16px;margin:6px 0}
+#error{font-size:14px;color:#ffc49c;margin-top:18px}
+#error:empty,[hidden]{display:none!important}
+@media(min-aspect-ratio:2/1){.scene{min-height:560px}main{padding:32px 0 90px}}
+@media(max-width:1050px){:root{--wrap:89%}.scene{min-height:540px}.photo{background-position:center,center,right center;mask-image:linear-gradient(to bottom,transparent 6%,#000 24%,#000 76%,transparent 96%)}section+section{padding-left:2.5vw}section{gap:12px}.intro p{max-width:35vw}section p{font-size:13px}}
+@media(max-width:800px),(max-aspect-ratio:10/11){
+  :root{--wrap:88%}
+  header{padding:22px 0}.wordmark{font-size:21px;gap:8px}.wordmark img{width:36px}nav{gap:21px}.small{padding:10px 15px;font-size:14px;gap:10px}.source span{display:none}
+  .scene{display:block;min-height:0;flex:1;overflow:hidden;padding-bottom:clamp(245px,65vw,580px)}
+  .photo{inset:auto 0 0;transform:none;height:clamp(290px,80vw,710px);background:linear-gradient(to bottom,var(--bg) 0%,transparent 35%,transparent 77%,var(--bg)),url(/lexus.webp) 94% center / 156% auto no-repeat;mask-image:linear-gradient(to bottom,transparent,#000 31%,#000 78%,transparent)}
+  main{padding:clamp(34px,7vh,74px) 0 0}
+  h1{font-size:min(12.6vw,83px)}
+  .kicker{font-size:10px;margin-bottom:17px;gap:10px}.kicker span{width:24px}
+  .intro p{max-width:36ch;margin:18px 0 22px;font-size:clamp(16px,3.8vw,20px)}
+  .intro button{font-size:16px;padding:13px 23px;gap:31px}
+  footer>div{padding:26px 0;gap:18px;grid-template-columns:1fr}section{gap:19px}section+section{border:0;padding:0}section p{margin:0;max-width:none}section svg{width:29px}
+}
+@media(max-width:380px){.wordmark{font-size:18px}nav{gap:14px}.intro p{font-size:15px}main{padding-top:25px}dialog{padding:24px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
