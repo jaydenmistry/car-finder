@@ -153,11 +153,28 @@ h1{font-size:clamp(28px,3.1vw,42px)}
 #content .actions{margin:12px 0}
 dialog{max-height:88vh}
 @media(max-width:700px){#tabs{grid-template-columns:1fr 1fr}}
+.account-panel{width:min(460px,76vw)}
+.account-panel .row{gap:9px;margin:0}
+.account-panel .item{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;overflow-wrap:anywhere}
+.account-panel section{border-top:1px solid var(--line);margin-top:18px;padding:16px 0 0}
+.account-panel h3{font-size:17px;margin-bottom:5px}
+.account-panel p{margin-bottom:8px}
+.account-panel form{display:flex;gap:8px;align-items:end;margin-top:12px;flex-wrap:wrap}
+.account-panel form label{min-width:150px;flex:1}
+.account-panel button{padding:8px 12px}
+.account-panel .danger{color:#a1291b}
+#accountMessage:not(:empty){padding:10px 12px;border-radius:7px;background:#eff5f3;margin:12px 0}
+#account .user-icon{width:19px;stroke:currentColor;stroke-width:1.8;display:none}
+@media(max-width:500px){
+#account .caption{display:none}#account .user-icon{display:block}
+#account{display:grid;place-items:center}#account[hidden]{display:none}
+.top .actions{flex-wrap:nowrap}.brand{font-size:14px}
+}
 </style></head>
 <body>
 <header><div>
 <div class="top"><div class="brand"><svg viewBox="0 0 44 29" aria-hidden="true"><path d="M3 20v-6l6-2 6-8h14l7 8 5 2v6h-5m-8 0H16m-8 0H3m6-8h26M22 4v8"/><circle cx="12" cy="21" r="4"/><circle cx="32" cy="21" r="4"/></svg>Car Finder</div>
-<div class="actions"><button class="secondary" id="search">Search sites ↗</button><button id="add">+ Add ad</button></div></div>
+<div class="actions"><button class="secondary" id="search">Search sites ↗</button><button id="add">+ Add ad</button><button class="secondary" id="account" hidden aria-label="Account" title="Account"><span class="caption">Account</span><svg class="user-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg></button></div></div>
 <div class="hero"><div><div class="eyebrow">60-mile radius &nbsp; / &nbsp; Local listings</div>
 <h1>Japanese car watch</h1><p>Quick sedans · Higher trims · Lexus and Accord Touring 2.0T</p></div>
 <div id="run"><div><p id="summary"></p><p id="health">Snapshot · Open the local dashboard for hourly checks</p></div><button class="secondary" id="sync" hidden>Check now</button></div></div>
@@ -187,6 +204,7 @@ dialog{max-height:88vh}
 <dialog id="modal"><div class="row"><h2 id="heading"></h2><button id="close">Close</button></div><div id="content"></div></dialog>
 <script>
 /*RULES*/
+const profile=/*ACCOUNT*/null
 let data=/*DATA*/
 const $=id=>document.getElementById(id)
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -212,15 +230,23 @@ const tabs={
 }
 const stamp=s=>s?new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'never'
 let tab='best', saved=[], custom=[], owners=[], confirmed=[], storage=true, shown=[], hasApi=false
+const storageKey=profile?'carfinder-v2-'+profile.id:'carfinder-v1'
 try{
- const db=JSON.parse(localStorage.getItem('carfinder-v1')||'{}')
+ if(profile?.owner&&!localStorage.getItem(storageKey)){
+   const previous=localStorage.getItem('carfinder-v1')
+   if(previous){
+     localStorage.setItem(storageKey,previous)
+     localStorage.removeItem('carfinder-v1')
+   }
+ }
+ const db=JSON.parse(localStorage.getItem(storageKey)||'{}')
  if(Array.isArray(db.saved))saved=db.saved
  if(Array.isArray(db.custom))custom=db.custom
  if(Array.isArray(db.owners))owners=db.owners
  if(Array.isArray(db.confirmed))confirmed=db.confirmed
 }catch{storage=false}
 function persist(){
- try{localStorage.setItem('carfinder-v1',JSON.stringify({saved,custom,owners,confirmed}))}catch{storage=false}
+ try{localStorage.setItem(storageKey,JSON.stringify({saved,custom,owners,confirmed}))}catch{storage=false}
 }
 const all=()=>[...data.rows,...custom.filter(c=>!data.rows.some(x=>x.url===c.url))].map(r=>{
  if(r.inactive||r.group==='avoid'||(!r.owner&&!owners.includes(r.url)))return r
@@ -242,17 +268,24 @@ function coverage(){
  $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. Additional sites rotate through the index. TrueCar searches rotate by model. Each check reads one batch per search. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 60 miles. Source checks can miss cars.'
  $('pages').textContent=data.pages.map(p=>p.key+' · '+stamp(p.checked)+' ET · '+(p.count??0)+' hits').join('   /   ')
 }
-const live=['http:','https:'].includes(location.protocol)
+const live=!!profile
+async function privateFetch(url,options){
+ const response=await fetch(url,options)
+ if(response.status===401)location.replace('/?login=required')
+ return response
+}
+document.addEventListener('error',e=>{if(e.target.matches?.('figure img'))e.target.remove()},true)
 async function poll(){
  if(!live)return
  try{
-   const response=await fetch('/status',{cache:'no-store'})
+   const response=await privateFetch('/status',{cache:'no-store'})
    if(!response.ok)throw Error()
    const status=await response.json()
+   if(status.account!==profile.id)return location.replace('/')
    hasApi=status.ownerSearch
    ownerHint()
    if(status.updated!==data.updated){
-     const updated=await fetch('/data',{cache:'no-store'})
+     const updated=await privateFetch('/data',{cache:'no-store'})
      if(!updated.ok)throw Error()
      data=await updated.json()
      coverage();draw()
@@ -266,7 +299,7 @@ async function poll(){
 }
 $('sync').onclick=async()=>{
  $('sync').disabled=true
- try{await fetch('/refresh',{method:'POST',headers:{'X-Car-Finder':'refresh'}})}finally{await poll()}
+ try{await privateFetch('/refresh',{method:'POST',headers:{'X-Car-Finder':'refresh'}})}finally{await poll()}
 }
 if(live){
  $('sync').hidden=false
@@ -302,7 +335,7 @@ function card(row,i){
  const alt=group==='avoid'||group==='pending'
  const tag=row.verified?'Title checked by you':row.owner?(row.claimedClean?'Seller claims clean · Check title':'Title unverified'):group==='avoid'?'Flagged':clean?'Clean title reported':'Title unknown'
  const details=Object.entries(links||{}).map(([label,href])=>anchor(href,label+' ↗')).join('')
- const photoTag=photo && /^(https:\/\/|data:image\/)/.test(photo)?'<img referrerpolicy="no-referrer" loading="lazy" src="'+esc(photo)+'" alt="'+esc(name)+'" onerror="this.remove()">':''
+ const photoTag=photo && /^(https:\/\/|data:image\/)/.test(photo)?'<img referrerpolicy="no-referrer" loading="lazy" src="'+esc(photo)+'" alt="'+esc(name)+'">':''
  const changed=(row.reviewPrice && row.reviewPrice!==price)?'<p class="pulse">Review price '+money(row.reviewPrice)+'</p>':''
  const stateText=row.sold?'Sold':row.inactive?'Missing from recent checks':row.track?(row.fresh?'New · ':'')+'Seen '+stamp(row.track.last)+' ET':row.manual?'Manual entry':'Snapshot only'
  const warning=row.sold?'':(row.accidents>0||row.damage)?'Damage or accident reported':miles>=100000?'Ask for service invoices':''
@@ -437,13 +470,13 @@ $('ownerSearch').onclick=$('search').onclick
 $('modal').addEventListener('close',()=>{$('content').replaceChildren()})
 $('marketcheck').onclick=async()=>{
  if(!live||!hasApi){
-   modal('MarketCheck setup','<p>Set MARKETCHECK_API_KEY in the server environment and restart the service. Use HTTPS and a dashboard password. The key stays on the server.</p>'+anchor('https://developers.marketcheck.com/pricing','Get a free API key ↗','button'))
+   modal('MarketCheck setup','<p>Set MARKETCHECK_API_KEY in the server environment and restart the service. Use HTTPS and sign in with GitHub or a passkey. The key stays on the server.</p>'+anchor('https://developers.marketcheck.com/pricing','Get a free API key ↗','button'))
    return
  }
  modal('MarketCheck · By owner','<p id="lookup">Looking for owner listings within 60 miles…</p>')
  const panel=$('lookup')
  try{
-   const res=await fetch('/owners',{method:'POST',headers:{'X-Car-Finder':'refresh'}})
+   const res=await privateFetch('/owners',{method:'POST',headers:{'X-Car-Finder':'refresh'}})
    const result=await res.json()
    if(!panel.isConnected)return
    if(!res.ok){panel.textContent=result.error||'Search unavailable';return}
