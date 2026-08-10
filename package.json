@@ -6,7 +6,7 @@
     "refresh": "node refresh.mjs",
     "build": "node build.mjs",
     "test": "node --test finder.test.mjs watch.test.mjs server.test.mjs",
-    "test:browser": "node browser-test.mjs",
+    "test:browser": "node browser-test.mjs && node browser-test.mjs --hosted",
     "start": "node server.mjs"
   },
   "dependencies": {

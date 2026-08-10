@@ -1,16 +1,23 @@
 import { files } from './paths.mjs'
 import { launch } from './browser.mjs'
+import { site } from './tests/site.mjs'
+import { signIn } from './tests/auth-browser.mjs'
 import { pathToFileURL } from 'node:url'
 import { strict as assert } from 'node:assert'
 const browser=await launch()
+const hosted=process.argv.includes('--hosted')
+let app
 try {
   const p=await browser.newPage({viewport:{width:1350,height:990}})
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
   p.setDefaultTimeout(5000)
   await p.route('https://**/*',r=>r.abort())
-  await p.goto(process.env.TEST_URL||pathToFileURL(files.index).href)
-  if(process.env.TEST_URL)await p.waitForFunction(()=>document.getElementById('health').textContent.includes('Hourly'))
+  if(hosted){
+    app=await site({MARKETCHECK_API_KEY:'dummy'})
+    await signIn(p,app)
+  }else await p.goto(pathToFileURL(files.index).href)
+  if(hosted)await p.waitForFunction(()=>document.getElementById('health').textContent.includes('Hourly'))
   assert.equal(await p.inputValue('#range'),'60')
   await p.click('[data-tab="owners"]')
   const g37=p.locator('article').filter({hasText:'2012 Infiniti G37 AWD'})
@@ -34,7 +41,7 @@ try {
   assert.match(await p.inputValue('#manual [name="url"]'),/1234567890/)
   await p.click('#close')
   assert.ok(!(await p.evaluate(()=>JSON.stringify(localStorage))).includes('Test message'))
-  if(process.env.TEST_URL){
+  if(hosted){
     await p.route('**/owners',route=>route.fulfill({json:{rows:[{
       city:'Example',name:'Sample owner listing',price:11000,miles:93000,distance:31,
       url:'https://example.org/transient-ad'
@@ -107,4 +114,4 @@ try {
   assert.equal(await p.locator('article').count(),0)
   assert.deepEqual(errors,[])
   console.log('Desktop & mobile smoke checks passed')
-}finally{await browser.close()}
+}finally{await browser.close();await app?.close()}
