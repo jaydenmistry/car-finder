@@ -23,7 +23,10 @@ function openLogin(message=''){
 }
 for(const btn of document.querySelectorAll('.login'))btn.onclick=()=>openLogin()
 document.querySelector('.close').onclick=()=>dialog.close()
-dialog.onclick=e=>{if(e.target===dialog&&e.target.matches(':not(:hover)'))dialog.close()}
+dialog.onclick=e=>{
+  const {left,right,top,bottom}=dialog.getBoundingClientRect()
+  if(e.target===dialog&&(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom))dialog.close()
+}
 async function run(action){
   const controls=dialog.querySelectorAll('button:not(.close)')
   for(const b of controls)b.disabled=true
@@ -49,4 +52,4 @@ if(setup){
   el('hint').textContent='Save an owner passkey with your device or password manager. This link works once.'
   dialog.showModal()
   el('name').focus()
-}else if(login)openLogin(notices[login]||'')
+}else if(login)openLogin(Object.hasOwn(notices,login)?notices[login]:'')
