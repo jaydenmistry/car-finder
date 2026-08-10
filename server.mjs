@@ -75,7 +75,7 @@ const server=createServer(async (req,res)=>{
     const path=req.url.split('?')[0]
     if(req.method==='GET'&&assets.has(path)){
       const {data,type}=assets.get(path)
-      res.writeHead(200,{'Content-Type':type,'Cache-Control':'public, max-age=3600, must-revalidate','X-Content-Type-Options':'nosniff'})
+      res.writeHead(200,{'Content-Type':type,'Cache-Control':'public, max-age=0, must-revalidate','X-Content-Type-Options':'nosniff'})
       return res.end(data)
     }
     if(path.startsWith('/auth/'))return await auth.handle(req,res,send)
@@ -126,6 +126,8 @@ server.listen(port,host,()=>{
   function stop(){
     clearInterval(timer)
     server.close(()=>accounts.close())
+    // Idle preconnected browser sockets can otherwise hold a redeploy open.
+    setTimeout(()=>server.closeAllConnections(),5000).unref()
   }
   process.once('SIGTERM',stop)
   process.once('SIGINT',stop)
