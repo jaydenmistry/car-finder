@@ -1,77 +1,158 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { site } from './tests/site.mjs'
+import { appOrigin } from './accounts.mjs'
 
-test('serve a private dashboard behind HTTPS using only mounted state', {timeout:15000}, async t=>{
-  const dir=await mkdtemp(join(tmpdir(),'car-finder-test-'))
-  const updated=new Date().toISOString()
-  await writeFile(join(dir,'tracking.json'),JSON.stringify({updated,records:{}}))
-  const probe=createServer()
-  probe.listen(0,'127.0.0.1')
-  await once(probe,'listening')
-  const port=probe.address().port
-  await new Promise(resolve=>probe.close(resolve))
-  const host='cars.example.com'
-  const origin='https://'+host
-  const password='local-test-password'
-  const coordinates=['33.9876543','-84.1234567']
-  const authorization='Basic '+Buffer.from('carfinder:'+password).toString('base64')
-  const app=spawn(process.execPath,['server.mjs'],{
-    env:{...process.env,CAR_FINDER_DATA_DIR:dir,CAR_FINDER_HOST:'127.0.0.1',
-      CAR_FINDER_PORT:String(port),CAR_FINDER_ORIGIN:origin,CAR_FINDER_PASSWORD:password,
-      MARKETCHECK_API_KEY:'',CAR_FINDER_CENTER:coordinates.join(',')},
-    stdio:['ignore','pipe','inherit']
-  })
-  t.after(async()=>{
-    if(app.exitCode===null && !app.signalCode){
-      app.kill('SIGTERM')
-      await once(app,'exit')
-    }
-    await rm(dir,{recursive:true,force:true})
-  })
-  await once(app.stdout,'data')
-  function call(path,headers={},method='GET'){
+const host='cars.example.com'
+const origin='https://'+host
+const coordinates=['33.9876543','-84.1234567']
+async function fixture(t,settings={}){
+  const app=await site({CAR_FINDER_ORIGIN:origin,CAR_FINDER_CENTER:coordinates.join(','),...settings})
+  t.after(app.close)
+  function call(path,headers={},body){
     return new Promise((resolve,reject)=>{
-      const req=request({hostname:'127.0.0.1',port,path,headers:{host,...headers},method},res=>{
-        let body=''
+      const req=request({hostname:'127.0.0.1',port:app.port,path,headers:{host,...headers},method:body?'POST':'GET'},res=>{
+        let content=''
         res.setEncoding('utf8')
-        res.on('data',chunk=>body+=chunk)
-        res.on('end',()=>resolve({code:res.statusCode,body}))
+        res.on('data',chunk=>content+=chunk)
+        res.on('end',()=>resolve({code:res.statusCode,body:content,headers:res.headers,
+          cookie:res.headers['set-cookie']?.map(value=>value.split(';')[0]).join('; ')}))
       })
       req.on('error',reject)
-      req.end()
+      req.end(body&&JSON.stringify(body))
     })
   }
-  assert.equal((await call('/healthz')).code,200)
-  for(const path of ['/','/data','/status','/index.html']){
-    assert.equal((await call(path)).code,401)
+  const auth=(action,cookie='',body={})=>call('/auth/'+action,{cookie,origin,'x-car-finder':'auth'},body)
+  async function github(role){
+    const start=await auth('github')
+    const url=new URL(JSON.parse(start.body).url)
+    const query=url.searchParams
+    assert.equal(url.origin,'https://github.com')
+    assert.equal(query.get('redirect_uri'),origin+'/auth/github/callback')
+    assert.equal(query.get('scope'),'')
+    assert.equal(query.get('code_challenge_method'),'S256')
+    assert.ok(!url.href.includes('fixture-secret'))
+    const callback='/auth/github/callback?state='+query.get('state')+'&code='+role+'.'+query.get('code_challenge')
+    const res=await call(callback,{cookie:start.cookie})
+    return {...res,callback,stateCookie:start.cookie}
   }
-  assert.equal((await call('/status',{authorization:'Basic invalid'})).code,401)
-  assert.equal((await call('/status',{authorization,host:'other.example.com'})).code,403)
-  assert.equal((await call('/owners',{authorization,origin},'POST')).code,403)
-  assert.equal((await call('/owners',{authorization,origin,'x-car-finder':'refresh'},'POST')).code,503)
-  const status=await call('/status',{authorization})
-  assert.equal(JSON.parse(status.body).updated,updated)
-  const index=await readFile(join(dir,'index.html'),'utf8')
-  assert.ok(index.includes(updated))
-  const data=await call('/data',{authorization})
+  return {app,call,auth,github}
+}
+
+test('public homepage excludes listings, secrets and private routes even with legacy credentials',async t=>{
+  const {app,call,auth}=await fixture(t,{CAR_FINDER_PASSWORD:'old-password',CAR_FINDER_OWNER_ID:''})
+  const authorization='Basic '+Buffer.from('carfinder:old-password').toString('base64')
+  assert.equal((await call('/healthz')).code,200)
+  assert.equal((await call('/status',{host:'other.example.com'})).code,403)
+  assert.equal((await call('/status',{host:'localhost:'+app.port})).code,403)
+  const home=await call('/')
+  assert.match(home.body,/Log in/)
+  assert.doesNotMatch(home.body,/fixture-secret|old-password|tracking.json|let data=|carfinder-v1/)
+  assert.equal((await auth('github')).code,503)
+  assert.equal((await auth('login/options')).code,503)
+  for(const path of ['/dashboard','/index.html']){
+    assert.equal((await call(path,{authorization})).headers.location,'/?login=required')
+  }
+  for(const path of ['/data','/status','/auth.sqlite','/tracking.json','/template.html']){
+    assert.equal((await call(path,{authorization})).code,401)
+  }
+  for(const path of ['/refresh','/owners']){
+    assert.equal((await call(path,{authorization,origin,'x-car-finder':'refresh'},{})).code,401)
+  }
+  assert.throws(()=>appOrigin('http://example.org'))
+  assert.throws(()=>appOrigin('https://example.org/path'))
+})
+
+test('GitHub state is browser-bound and single use, and unknown identities are denied',async t=>{
+  const {call,auth,github}=await fixture(t)
+  assert.equal((await call('/auth/github',{origin:'https://other.example.com','x-car-finder':'auth'},{})).code,403)
+  const unknown=await github('unknown')
+  assert.equal(unknown.headers.location,'/?login=denied')
+  assert.ok(!unknown.cookie.includes('session='))
+  const code=await auth('github')
+  const params=new URL(JSON.parse(code.body).url).searchParams
+  const callback='/auth/github/callback?state='+params.get('state')+'&code=owner.'+params.get('code_challenge')
+  assert.equal((await call(callback)).headers.location,'/?login=cancelled')
+  assert.equal((await call(callback+'&extra=1',{cookie:code.cookie})).headers.location,'/dashboard')
+  assert.equal((await call(callback,{cookie:code.cookie})).headers.location,'/?login=cancelled')
+  const another=await auth('github')
+  assert.equal((await call(callback,{cookie:another.cookie})).headers.location,'/?login=cancelled')
+})
+
+test('seven-day sessions protect dashboard, private searches and refreshes through restarts',async t=>{
+  const {app,call,github,auth}=await fixture(t)
+  const login=await github('owner')
+  const cookie=login.cookie
+  const header=login.headers['set-cookie'].find(x=>x.startsWith('__Host-cf-session='))
+  assert.match(header,/Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800; Secure/)
+  assert.equal((await call('/',{cookie})).headers.location,'/dashboard')
+  const page=await call('/dashboard',{cookie})
+  assert.equal(page.code,200)
+  assert.ok(page.body.includes(app.updated))
+  assert.match(page.headers['content-security-policy'],/script-src 'self' 'nonce-/)
+  assert.equal(page.headers['cache-control'],'no-store')
+  const data=await call('/data',{cookie})
   assert.equal(data.code,200)
-  for(const part of coordinates){
-    assert.ok(!index.includes(part))
+  for(const part of [...coordinates,'fixture-secret','mock-owner']){
+    assert.ok(!page.body.includes(part))
     assert.ok(!data.body.includes(part))
   }
-  assert.equal((await call('/',{authorization})).body,index)
-  const refresh=headers=>call('/refresh',{authorization,'x-car-finder':'refresh',...headers},'POST')
-  assert.equal((await refresh({origin:'http://'+host})).code,403)
-  assert.equal((await refresh({origin,'x-car-finder':''})).code,403)
-  assert.equal((await refresh({origin:'https://other.example.com'})).code,403)
-  assert.equal((await refresh({origin})).body,'{"started":false}')
+  const post=(path,headers)=>call(path,{cookie,'x-car-finder':'refresh',...headers},{})
+  assert.equal((await post('/owners',{origin,'x-car-finder':''})).code,403)
+  assert.equal((await post('/owners',{origin})).code,503)
+  for(const headers of [{origin:'http://'+host},{origin,'x-car-finder':''},{origin:'https://other.example.com'}]){
+    assert.equal((await post('/refresh',headers)).code,403)
+  }
+  assert.equal((await post('/refresh',{origin})).body,'{"started":false}')
+  await app.restart()
+  const status=await call('/status',{cookie})
+  assert.equal(JSON.parse(status.body).updated,app.updated)
+  assert.equal((await auth('logout',cookie)).code,200)
+  assert.equal((await call('/status',{cookie})).code,401)
+  const next=await github('owner')
+  const db=new DatabaseSync(join(app.dir,'auth.sqlite'))
+  db.exec('UPDATE sessions SET expires=0')
+  db.close()
+  assert.equal((await call('/data',{cookie:next.cookie})).code,401)
+})
+
+test('only the owner manages members, removal immediately revokes their sessions',async t=>{
+  const {auth,github,call}=await fixture(t)
+  const {cookie}=await github('owner')
+  assert.equal((await auth('invite',cookie,{login:'@Guest'})).code,200)
+  const account=JSON.parse((await auth('account',cookie)).body)
+  const member=await github('member')
+  assert.equal(member.headers.location,'/dashboard')
+  assert.ok(!JSON.parse((await auth('account',member.cookie)).body).members)
+  const details={id:account.members[0].id}
+  for(const route of ['invite','remove']){
+    assert.equal((await auth(route,member.cookie,details)).code,403)
+  }
+  assert.equal((await auth('remove',cookie,details)).code,200)
+  assert.equal((await call('/data',{cookie:member.cookie})).code,401)
+  assert.equal((await github('member')).headers.location,'/?login=denied')
+})
+
+test('setup links expire, replace old links and cannot sign in by themselves',async t=>{
+  const {app,auth,call}=await fixture(t)
+  const old=app.setup().split('#')[1],setup=app.setup().split('#')[1]
+  assert.equal((await auth('register/options')).code,403)
+  assert.equal((await auth('register/options','',{setup:old})).code,403)
+  const start=await auth('register/options','',{setup})
+  const options=JSON.parse(start.body)
+  assert.equal(options.rp.id,host)
+  assert.equal(options.authenticatorSelection.userVerification,'required')
+  assert.equal((await call('/data',{cookie:start.cookie})).code,401)
+  assert.equal((await auth('register/verify',start.cookie,{})).code,403)
+  assert.ok(!(await readFile(join(app.dir,'auth.sqlite'))).includes(setup))
+  const db=new DatabaseSync(join(app.dir,'auth.sqlite'))
+  db.exec('UPDATE setup SET expires=0')
+  db.close()
+  assert.equal((await auth('register/options','',{setup})).code,403)
 })
 
 test('owner searches use a coarse location, discard private fields and keep listings transient',async()=>{

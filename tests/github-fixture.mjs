@@ -1,0 +1,27 @@
+// Imported only by the isolated test server. No external identity or vehicle requests.
+import assert from 'node:assert/strict'
+import { digest } from '../github.mjs'
+
+const users={
+  owner:{login:'ExampleOwner',id:101},
+  member:{login:'Guest',id:202},
+  unknown:{login:'Other',id:303}
+}
+globalThis.fetch=async (input,options)=>{
+  const url=String(input)
+  if(url==='https://github.com/login/oauth/access_token'){
+    const body=options.body
+    assert.equal(body.get('client_secret'),'fixture-secret')
+    assert.equal(body.get('redirect_uri'),process.env.CAR_FINDER_ORIGIN+'/auth/github/callback')
+    const [role,challenge]=body.get('code').split('.')
+    assert.equal(digest(body.get('code_verifier')),challenge)
+    return Response.json({access_token:'mock-'+role})
+  }
+  if(url==='https://api.github.com/user'){
+    const role=options.headers.Authorization.split('Bearer mock-')[1]
+    return Response.json(users[role])
+  }
+  if(url.toLowerCase()==='https://api.github.com/users/guest')
+    return Response.json({type:'User',...users.member})
+  throw Error('Unexpected request')
+}
