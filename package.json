@@ -7,7 +7,8 @@
     "build": "node build.mjs",
     "test": "node --test finder.test.mjs watch.test.mjs server.test.mjs",
     "test:browser": "node browser-test.mjs && node browser-test.mjs --hosted",
-    "start": "node server.mjs"
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "setup": "node --env-file-if-exists=.env setup.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "14.2.0",

@@ -17,7 +17,7 @@ Description=Car Finder
 [Service]
 Type=simple
 WorkingDirectory=$PWD
-ExecStart="$(command -v node)" "$PWD/server.mjs"
+ExecStart="$(command -v node)" --env-file-if-exists=.env "$PWD/server.mjs"
 Restart=on-failure
 RestartSec=30
 UMask=0077
