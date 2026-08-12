@@ -4,19 +4,43 @@ Use one Docker Compose service with the repository root as its build context. Th
 
 ## Setup
 
-1. Create a **Docker Compose** resource in Dokploy. Connect the Git repository containing this folder's contents and select branch `main`. Set the compose path to `./docker-compose.yml`. The Compose build runs on the server. Swarm Stack mode does not support this build step.
-2. In **Environment**, set the two values below. Use your own HTTPS address and a unique random password. You can generate a password with `openssl rand -hex 24`. Keep secrets out of Git.
-3. In **Settings → Networking → Domains**, add the same hostname, choose **car-finder**, set the path to `/` and container port to **8426**, and enable HTTPS. Point the hostname at the Dokploy server and enable a certificate. Dokploy handles routing. The app speaks HTTP inside Docker.
-4. Deploy. Open the HTTPS URL and sign in as **carfinder** with the password you set. The first check starts automatically. Give it a few minutes and check the source timestamps under **Sources, ranking and refresh**.
+1. In Dokploy, create a **Docker Compose** resource from branch `main` with path `./docker-compose.yml`. Use the project root as build context. An existing installation can reuse its project and volume.
+2. In **Settings → Networking → Domains**, choose **car-finder**, path `/`, container port **8426** and HTTPS. Use a dedicated hostname with a valid certificate. Dokploy terminates TLS. Keep the host header intact.
+3. [Register a GitHub OAuth app](https://github.com/settings/applications/new). Use the public origin for **Homepage URL** and the same origin followed by `/auth/github/callback` for **Authorization callback URL**. For the example below, the callback is `https://cars.example.com/auth/github/callback`. Generate a client secret. Device flow and repository permissions are unnecessary.
+4. In Dokploy **Environment**, replace the example values below. Find the owner's numeric GitHub ID with `gh api user --jq .id` while signed in as that user. Keep any existing `MARKETCHECK_API_KEY` and `CAR_FINDER_CENTER` settings. Remove the obsolete `CAR_FINDER_PASSWORD` setting when upgrading.
+5. Deploy, then use **Log in → Continue with GitHub** or create the first passkey below. The first scan starts automatically. Allow a few minutes and check **Sources, ranking and refresh** on the dashboard.
 
 ```dotenv
 CAR_FINDER_ORIGIN=https://cars.example.com
-CAR_FINDER_PASSWORD=replace-with-a-unique-secret
+CAR_FINDER_OWNER_ID=123456
+GITHUB_CLIENT_ID=replace-with-oauth-client-id
+GITHUB_CLIENT_SECRET=replace-with-oauth-client-secret
 ```
 
-Use a dedicated hostname. The app uses root-relative routes. The origin includes the scheme and any custom public port. Omit the internal port and any URL path. A blank origin only permits localhost hostnames. A blank password turns off sign-in, so only leave it blank behind another access control. Health checks at `/healthz` require no credentials and return only a success flag.
+Use the public origin with no path or internal port. GitHub credentials can be left blank for initial passkey setup. GitHub login and invitations become available when both credentials are set. Without an owner ID, login stays locked. The first configured ID is pinned in the volume. A later change to that ID stops startup to protect existing accounts.
 
-[Dokploy Compose configuration](https://docs.dokploy.com/docs/core/docker-compose) covers Git sources and environment variables. [Dokploy domain routing](https://docs.dokploy.com/docs/core/docker-compose/domains) explains how the proxy settings are applied.
+[GitHub OAuth registration](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app) covers the form. [Dokploy Compose configuration](https://docs.dokploy.com/docs/core/docker-compose) and [domain routing](https://docs.dokploy.com/docs/core/docker-compose/domains) cover the proxy and build settings.
+
+## First passkey without GitHub login
+
+Open a terminal in the **running car-finder container** from Dokploy. Run this command in `/app`.
+
+```sh
+node setup.mjs
+```
+
+Open the entire private URL, including the fragment after `#`, on the device you want to use. Choose a name and press **Create passkey**. Complete the device prompt. This single-use link grants owner enrollment for 15 minutes. Generating a replacement invalidates the previous link. Keep it out of screenshots, chat and tickets. Anyone with terminal access can issue a link.
+
+The GitHub ID and this passkey belong to the same owner account. The server checks a passkey signature and requires device verification. Use a stable public hostname because the passkey is tied to that domain. A localhost passkey is separate. The homepage and `/healthz` are public. The dashboard, data, status, refresh and owner search require a session.
+
+## Access and recovery
+
+- **Add a person** under **Account → Manage access**. Enter a GitHub username and choose **Grant access**. Car Finder looks up the permanent account ID. Share the normal homepage URL privately. The guest signs in with GitHub first, then can add a personal passkey under **Account**. No invitation email is sent.
+- **Members** share all listings, refresh controls and MarketCheck quota. Saves, manual ads and title checks are separate per account, browser profile and origin. Existing saves on that origin migrate to the owner's browser storage on first login. Use separate browser profiles on a shared device. Local storage remains after logout.
+- **Remove** a member to revoke their sessions and passkeys immediately. Re-adding the person creates a new account. Removing a single passkey ends sessions created by it. The browser or password manager may retain its copy.
+- **Sessions** last seven days. Use **Account → Log out** to end the current session sooner. Changes to access or passkeys require signing in within the last 15 minutes.
+- **Lost the owner passkey?** Use the linked GitHub account to add a replacement. If you cannot use GitHub either, run `node setup.mjs --recover` in the container. Completing that enrollment replaces all owner passkeys and ends all prior owner sessions. Members keep their access.
+- **Back up** the existing `car-data` volume with the service stopped. It now contains `/data/auth.sqlite` with accounts, public credentials and session hashes. Keep it private. The price-history archive below intentionally excludes accounts.
 
 ## Private search settings
 
@@ -27,7 +51,7 @@ For a local installation, export the same variable before starting Node or use a
 ## Optional MarketCheck search
 
 1. Create a [free MarketCheck account](https://developers.marketcheck.com/pricing) and check your plan’s limits. Use the free plan if you want to avoid paid usage.
-2. Set `MARKETCHECK_API_KEY` in the Dokploy environment and redeploy. Keep the dashboard password enabled for internet access. For a local installation, set the variable in the environment of the running Node service. A Git checkout needs no key to run the regular tracker.
+2. Set `MARKETCHECK_API_KEY` in the Dokploy environment and redeploy. Only invite people you trust to use this quota. For a local installation, set the variable in the environment of the running Node service. A Git checkout needs no key to run the regular tracker.
 3. Open **Owners → Check MarketCheck**. The button requests a single page of up to 50 private-party listings. The server limits this lookup to once per minute. The hourly scheduler never calls this API.
 
 The server sends a search point rounded to one decimal place, a slightly wider radius and the vehicle filters to MarketCheck. It reapplies the 60-mile limit locally using listing coordinates or city centers. The key stays on the server. Listings without a usable link, location, price or mileage are skipped.
@@ -36,7 +60,7 @@ The [MarketCheck terms](https://developers.marketcheck.com/terms) limit caching.
 
 ## Operation
 
-- Keep **one replica**. The scheduler and the JSON files assume a single writer. No cron job, database or additional Playwright service is necessary.
+- Keep **one replica**. The scheduler and the JSON files assume a single writer. SQLite runs inside Node. No separate database server, cron job or Playwright service is necessary.
 - The image installs the locked Playwright version and its Chromium headless shell. The container runs as the Node user with a read-only root filesystem, temporary browser storage and a writable `/data` volume. Keep outbound HTTPS available to the listing sites. A healthy process can still have blocked or failed searches. Check the dashboard and container logs.
 - Compose manages the **car-data** named volume. Keep the project and volume name stable. Back it up before moving servers or deleting the service. Removing the volume erases history. A fresh volume establishes a new baseline. Your computer's data is excluded from the Docker build.
 - The hosted instance runs independently of your computer. The existing local service will continue checking until stopped. Once the hosted instance is working, you can stop the local copy with `systemctl --user disable --now car-finder.service`.
@@ -64,6 +88,6 @@ Start the hosted service. It regenerates the dashboard and resumes hourly tracki
 ## Checks and troubleshooting
 
 - Run `docker compose config --quiet` and `docker compose build` to validate and build locally. Then run `docker compose up -d --wait` and `docker compose logs -f car-finder` to watch the first check. The Compose file exposes the service to the proxy network without publishing a host port.
-- For a local browser preview, run `docker compose run --rm -p 127.0.0.1:8426:8426 car-finder` with the Compose service and local tracker stopped, then open <http://127.0.0.1:8426/>. Use one instance per volume.
-- **403** usually indicates a mismatch between the domain and `CAR_FINDER_ORIGIN`. Verify HTTPS and the hostname, then redeploy. **401** requires username `carfinder` and the configured password. For a proxy error, confirm the service, port **8426**, domain and container health.
+- For a local Docker preview use a separate project and volume. Set `CAR_FINDER_ORIGIN=http://localhost:8426` and a numeric owner ID. With port 8426 free, run `docker compose -p car-preview run --rm --name car-preview -p 127.0.0.1:8426:8426 car-finder`. In another terminal run `docker exec car-preview node setup.mjs` and open the private link.
+- **403** usually indicates a mismatch between the domain and `CAR_FINDER_ORIGIN`. Verify HTTPS and the hostname, then redeploy. **401** means a login session is missing or expired. For a proxy error, confirm the service, port **8426**, domain and container health.
 - A volume mounted manually must allow the `node` user to write to `/data`. The included named volume inherits the correct permissions on first use.
