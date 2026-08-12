@@ -4,6 +4,10 @@ Car Finder tracks Japanese cars across marketplaces and dealer inventories. Its 
 
 **[Run locally](#run-locally)** · **[Explore the ranking rules](rules.mjs)** · **[Read the tests](watch.test.mjs)** · **[Deploy on Dokploy](DOKPLOY.md)**
 
+![Car Finder homepage with a silver Lexus on a city expressway at night](docs/home.jpg)
+
+## Inside the dashboard
+
 ![Car Finder dashboard showing three car listings with mileage, asking prices, market comparisons and saved selections](docs/dashboard.jpg)
 
 *One live run tracked **370 active ads** and shortlisted **19**. Four additional sites surfaced **45 distinct VINs** absent from the Facebook and TrueCar results. The preview uses a public reference point and hides city names.*
@@ -27,13 +31,14 @@ The VIN identifies the vehicle. The listing URL identifies the offer. Keeping th
 | **Screen** | [Distance and eligibility checks](rules.mjs) filter by radius, budget, mileage and title language. The [server](location.mjs) computes straight-line distances without embedding the configured search coordinates in the page. |
 | **Track** | [Listing history](track.mjs) records distinct asking prices. The first scan establishes a baseline. If an ad disappears, its history stays available for 180 days so a returning ad can resume its timeline. |
 | **Rank** | [Scoring rules](rules.mjs) show the point contribution of mileage, model year, trim, performance and price. Known damage can disqualify a car even when its title is clean. |
-| **Compare** | The [dashboard](template.html) shows price and mileage differences between saved cars. Bookmarks and manually entered ads stay in browser storage. |
+| **Compare** | The [dashboard](template.html) shows price and mileage differences between saved cars. Bookmarks and manual entries stay in browser storage, separated by account. |
 
 ### Engineering decisions
 
 - **Single writer, persistent state.** A [Node.js server](server.mjs) starts a separate refresh process. A file lock prevents overlapping checks, and each JSON file is replaced by an atomic rename. This keeps deployment simple for a single replica. Multiple writers would need coordinated storage.
 - **Failure isolation.** A failed search retains its previous results. The dashboard shows source timestamps and warnings so a stale feed is visible even when the server is healthy.
-- **Deployment checks.** In a Docker deployment test, all three state files matched byte for byte after replacing the container. The [HTTP tests](server.test.mjs) exercise authentication, origin checks and coordinate privacy. [Browser tests](browser-test.mjs) cover filtering, saving and comparison at desktop and mobile widths.
+- **Invite-only access.** [GitHub OAuth with PKCE](github.mjs) and [WebAuthn passkeys](auth.mjs) identify the same account. Permanent GitHub IDs protect invitations against username changes. The [account store](accounts.mjs) uses SQLite foreign keys to revoke sessions and passkeys when a member is removed.
+- **Deployment checks.** Docker replacement tests preserved listing history, an active session and a working passkey. The [HTTP tests](server.test.mjs) exercise authentication, origin checks and coordinate privacy. [Browser tests](browser-test.mjs) cover filtering, saving and comparison at desktop and mobile widths. A [virtual authenticator](tests/auth-browser.mjs) exercises enrollment and sign-in across a server restart.
 
 ## Finding owner listings
 
@@ -51,23 +56,27 @@ The **Source** filter separates offers from different sites. Counts represent ad
 
 ## Run locally
 
-Use Node.js 20 or newer. From the repository root, install dependencies and start the tracker.
+Use Node.js 24 LTS and a current browser with passkey support. Run these commands from the repository root.
 
 ```sh
 npm ci
 npx playwright install --with-deps chromium
-npm start
 ```
 
-Open the URL printed by the server. The first scan starts automatically. While it runs, open **Marketplace** to see the reviewed examples. Save two cars and open **Saved** to compare them.
+Create a private `.env` with `CAR_FINDER_OWNER_ID` set to your numeric GitHub ID. The GitHub CLI prints it with `gh api user --jq .id`. Leave the origin unset for localhost. The public homepage works without credentials. The dashboard stays locked until you sign in.
+
+1. Run `npm start` to serve the app and start the tracker.
+2. In a second terminal, run `npm run setup`. Open the private one-time link within 15 minutes and register an owner passkey. No GitHub sign-in is needed for this step.
+3. Open **Marketplace** to see the reviewed examples while the first scan runs. Save two cars, then open **Saved** to compare them.
+4. To enable GitHub sign-in and invite others, configure a [GitHub OAuth app](DOKPLOY.md#setup) for the same origin. Use **Account → Manage access** to grant or revoke access.
 
 The bundled searches cover Japanese cars in one regional market. Set `CAR_FINDER_CENTER` privately as a comma-separated latitude and longitude to move the 60-mile search radius within that market. Use a public landmark for shared dashboards, since displayed distances can reveal an approximate search area.
 
 | Command | Purpose |
 | --- | --- |
 | `npm test` | Run the automated tests with local fixtures. |
-| `npm run build` | Generate a standalone HTML snapshot using the latest available data. |
-| `npm run test:browser` | Exercise the built snapshot in Chromium. |
+| `npm run build` | Generate a private offline HTML snapshot. Keep this file off public web servers because it embeds listings without login. |
+| `npm run test:browser` | Check the built snapshot and an isolated authenticated server in Chromium. |
 | `npm run refresh` | Run a single collection cycle without the hourly scheduler. |
 
 For continuous operation, see the [Docker Compose and Dokploy guide](DOKPLOY.md) for persistent storage, HTTPS and access control.
