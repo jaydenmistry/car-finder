@@ -31,7 +31,7 @@ node setup.mjs
 
 Open the entire private URL, including the fragment after `#`, on the device you want to use. Choose a name and press **Create passkey**. Complete the device prompt. This single-use link grants owner enrollment for 15 minutes. Generating a replacement invalidates the previous link. Keep it out of screenshots, chat and tickets. Anyone with terminal access can issue a link.
 
-The GitHub ID and this passkey belong to the same owner account. The server checks a passkey signature and requires device verification. Use a stable public hostname because the passkey is tied to that domain. A localhost passkey is separate. The homepage and `/healthz` are public. The dashboard, data, status, refresh and owner search require a session.
+The GitHub ID and this passkey belong to the same owner account. The optional `CAR_FINDER_OWNER_NAME` changes the name shown in Car Finder and on new passkeys. Access stays tied to the numeric GitHub ID. The server checks a passkey signature and requires device verification. Use a stable public hostname because the passkey is tied to that domain. A localhost passkey is separate. The homepage and `/healthz` are public. The dashboard, data, status, refresh and owner search require a session.
 
 ## Access and recovery
 

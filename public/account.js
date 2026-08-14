@@ -17,7 +17,7 @@
     let info
     try{info=await authRequest('account')}catch(e){report(e.message);return}
     if(!root.isConnected)return
-    const name=info.login?'@'+esc(info.login):'GitHub ID '+info.github
+    const name=esc(info.username)
     const title=info.owner?'Owner':'Member'
     const inactive=info.recent?'':' disabled'
     const keyList=info.keys.map((key,i)=>

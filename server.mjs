@@ -100,10 +100,10 @@ const server=createServer(async (req,res)=>{
     }
     if(req.method!=='GET')return send(405,{})
     if(dashboard){
-      const profile={id:user.id,owner:!!user.owner}
+      const profile=JSON.stringify(auth.profile(user)).replaceAll('<','\\u003c')
       const html=(await readFile(files.index,'utf8'))
         .replace('<script>','<script src="/webauthn.js"></script><script src="/auth.js"></script><script defer src="/account.js"></script><script nonce="'+scriptNonce+'">')
-        .replace('/*ACCOUNT*/null',()=>JSON.stringify(profile))
+        .replace('/*ACCOUNT*/null',()=>profile)
       return send(200,html,'text/html')
     }
     if(req.url==='/data')return send(200,await snapshot())

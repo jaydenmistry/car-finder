@@ -18,6 +18,9 @@ export async function readJSON(req){
 
 export function createAuth(origin,accounts,github){
   const rpID=new URL(origin).hostname
+  // Display names never participate in access checks or identify saved passkeys.
+  const ownerName=process.env.CAR_FINDER_OWNER_NAME?.trim()||'jay_'
+  const profile=user=>({id:user.id,owner:!!user.owner,username:user.owner?ownerName:'@'+user.login})
   const secure=origin.startsWith('https:')
   const prefix=secure?'__Host-cf-':'cf-'
   const flows=new Map()
@@ -114,9 +117,10 @@ export function createAuth(origin,accounts,github){
       }else if(!recent(user))return stale()
       const keys=accounts.keys(member.id)
       if(!setupHash&&keys.length>=12)return fail(400,'Remove an old passkey before adding another.')
+      const {username}=profile(member)
       const options=await generateRegistrationOptions({
         rpID,rpName:'Car Finder',userID:Buffer.from(member.id,'base64url'),
-        userName:member.login?'@'+member.login:'Car Finder owner',timeout:120000,
+        userName:username,userDisplayName:username,timeout:120000,
         authenticatorSelection:{residentKey:'required',userVerification:'required'},
         excludeCredentials:setupHash?[]:keys.map(({id})=>({id}))
       })
@@ -141,7 +145,7 @@ export function createAuth(origin,accounts,github){
     }
     if(!user)return fail(401,'Sign in required')
     if(path==='/auth/account')return send(200,{
-      owner:!!user.owner,login:user.login,github:user.github,githubEnabled,recent:recent(user),
+      ...profile(user),githubEnabled,recent:recent(user),
       keys:accounts.keys(user.id).map(key=>({...key,current:key.id===user.credential})),
       members:user.owner?accounts.members():undefined
     })
@@ -169,5 +173,5 @@ export function createAuth(origin,accounts,github){
     }
     fail(404,'Unknown action')
   }
-  return {current,handle,githubEnabled}
+  return {current,handle,githubEnabled,profile}
 }
