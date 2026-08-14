@@ -7,7 +7,7 @@ Use one Docker Compose service with the repository root as its build context. Th
 1. In Dokploy, create a **Docker Compose** resource from branch `main` with path `./docker-compose.yml`. Use the project root as build context. An existing installation can reuse its project and volume.
 2. In **Settings → Networking → Domains**, choose **car-finder**, path `/`, container port **8426** and HTTPS. Use a dedicated hostname with a valid certificate. Dokploy terminates TLS. Keep the host header intact.
 3. [Register a GitHub OAuth app](https://github.com/settings/applications/new). Use the public origin for **Homepage URL** and the same origin followed by `/auth/github/callback` for **Authorization callback URL**. For the example below, the callback is `https://cars.example.com/auth/github/callback`. Generate a client secret. Device flow and repository permissions are unnecessary.
-4. In Dokploy **Environment**, replace the example values below. Find the owner's numeric GitHub ID with `gh api user --jq .id` while signed in as that user. Keep any existing `MARKETCHECK_API_KEY` and `CAR_FINDER_CENTER` settings. Remove the obsolete `CAR_FINDER_PASSWORD` setting when upgrading.
+4. In Dokploy **Environment**, replace the example values below. Find the owner's numeric GitHub ID with `gh api user --jq .id` while signed in as that user. Keep any existing `MARKETCHECK_API_KEY` and `CAR_FINDER_CENTER` settings. Remove any old Basic Auth settings when upgrading.
 5. Deploy, then use **Log in → Continue with GitHub** or create the first passkey below. The first scan starts automatically. Allow a few minutes and check **Sources, ranking and refresh** on the dashboard.
 
 ```dotenv
@@ -37,7 +37,7 @@ The GitHub ID and this passkey belong to the same owner account. The server chec
 
 - **Add a person** under **Account → Manage access**. Enter a GitHub username and choose **Grant access**. Car Finder looks up the permanent account ID. Share the normal homepage URL privately. The guest signs in with GitHub first, then can add a personal passkey under **Account**. No invitation email is sent.
 - **Members** share all listings, refresh controls and MarketCheck quota. Saves, manual ads and title checks are separate per account, browser profile and origin. Existing saves on that origin migrate to the owner's browser storage on first login. Use separate browser profiles on a shared device. Local storage remains after logout.
-- **Remove** a member to revoke their sessions and passkeys immediately. Re-adding the person creates a new account. Removing a single passkey ends sessions created by it. The browser or password manager may retain its copy.
+- **Remove** a member to revoke their sessions and passkeys immediately. Re-adding the person creates a new account. Removing a single passkey ends sessions created by it. Your device may retain its copy.
 - **Sessions** last seven days. Use **Account → Log out** to end the current session sooner. Changes to access or passkeys require signing in within the last 15 minutes.
 - **Lost the owner passkey?** Use the linked GitHub account to add a replacement. If you cannot use GitHub either, run `node setup.mjs --recover` in the container. Completing that enrollment replaces all owner passkeys and ends all prior owner sessions. Members keep their access.
 - **Back up** the existing `car-data` volume with the service stopped. It now contains `/data/auth.sqlite` with accounts, public credentials and session hashes. Keep it private. The price-history archive below intentionally excludes accounts.

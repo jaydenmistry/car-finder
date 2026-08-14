@@ -30,7 +30,7 @@
     root.innerHTML='<div class="row"><div><strong>'+name+'</strong><div class="sub">'+title+' · 7-day session</div></div><button id="logout">Log out</button></div>'+
       '<p id="accountMessage" role="status"></p>'+
       (!info.recent?'<p class="warn">For security, log out and sign in again to make changes.</p>':'')+
-      '<section><h3>Your passkeys</h3><p class="sub">Use your device or password manager to sign in. Remove a passkey here to end its sessions.</p>'+keyList+
+      '<section><h3>Your passkeys</h3><p class="sub">Use a passkey to sign in on your device. Removing it ends its sessions.</p>'+keyList+
       '<form id="createKey"><label>Passkey name<input required maxlength="60" id="keyName" placeholder="Personal phone"'+inactive+'></label><button class="primary"'+inactive+'>Add passkey</button></form></section>'+
       (info.owner?'<section><h3>Manage access</h3><p class="sub">Members share the tracker and search quota. Saves and title checks stay separate on each browser.</p>'+
       (members||'<p class="sub">Only you have access.</p>')+

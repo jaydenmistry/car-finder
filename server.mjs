@@ -1,5 +1,6 @@
 import { ownerSearch } from './marketcheck.mjs'
 import { files } from './paths.mjs'
+import { workerEnv } from './worker-env.mjs'
 import { createAuth } from './auth.mjs'
 import { openAccounts, appOrigin } from './accounts.mjs'
 import { githubOAuth, nonce } from './github.mjs'
@@ -16,12 +17,8 @@ const host=process.env.CAR_FINDER_HOST||'127.0.0.1'
 const origin=appOrigin(process.env.CAR_FINDER_ORIGIN,port)
 const publicHost=new URL(origin).host
 const github=githubOAuth(origin,process.env.GITHUB_CLIENT_ID?.trim(),process.env.GITHUB_CLIENT_SECRET?.trim())
-// Never pass sign-in secrets or the MarketCheck key to browser workers.
-delete process.env.GITHUB_CLIENT_SECRET
-delete process.env.GITHUB_CLIENT_ID
-delete process.env.CAR_FINDER_PASSWORD
 const apiKey=process.env.MARKETCHECK_API_KEY?.trim()
-delete process.env.MARKETCHECK_API_KEY
+const refreshEnv=workerEnv(process.env,['CAR_FINDER_CENTER','CAR_FINDER_DATA_DIR'])
 let nextLookup=0
 const hour=3600000
 let lastAttempt=0, busy=false, failed=false
@@ -49,7 +46,7 @@ function check(){
   if(busy || (Date.now()-lastAttempt<60000))return false
   busy=true
   lastAttempt=Date.now()
-  const child=spawn(process.execPath,['refresh.mjs'],{stdio:'inherit',timeout:600000})
+  const child=spawn(process.execPath,['refresh.mjs'],{env:refreshEnv,stdio:'inherit',timeout:600000})
   child.on('error',err=>console.error('Check failed',err.message))
   child.on('close',code=>{busy=false;failed=code!==0;console.log('Check completed',new Date().toISOString(),code)})
   return true

@@ -49,7 +49,7 @@ if(setup){
   el('choices').hidden=true
   el('setup').hidden=false
   el('title').textContent='Set up your passkey'
-  el('hint').textContent='Save an owner passkey with your device or password manager. This link works once.'
+  el('hint').textContent='Create your owner passkey on this device. This link works once.'
   dialog.showModal()
   el('name').focus()
 }else if(login)openLogin(Object.hasOwn(notices,login)?notices[login]:'')

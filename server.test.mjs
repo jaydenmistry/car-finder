@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { site } from './tests/site.mjs'
 import { appOrigin } from './accounts.mjs'
+import { workerEnv } from './worker-env.mjs'
 
 const host='cars.example.com'
 const origin='https://'+host
@@ -43,15 +44,26 @@ async function fixture(t,settings={}){
   return {app,call,auth,github}
 }
 
+test('browser and refresh processes inherit only the app settings they need',()=>{
+  const source={PATH:'bin',CAR_FINDER_LEGACY:'unused',GITHUB_CLIENT_SECRET:'unused',
+    MARKETCHECK_API_KEY:'unused',CAR_FINDER_CENTER:'test',CAR_FINDER_DATA_DIR:'data'}
+  assert.deepEqual(workerEnv(source),{PATH:'bin'})
+  assert.deepEqual(workerEnv(source,['CAR_FINDER_CENTER','CAR_FINDER_DATA_DIR']),
+    {PATH:'bin',CAR_FINDER_CENTER:'test',CAR_FINDER_DATA_DIR:'data'})
+})
+
 test('public homepage excludes listings, secrets and private routes even with legacy credentials',async t=>{
-  const {app,call,auth}=await fixture(t,{CAR_FINDER_PASSWORD:'old-password',CAR_FINDER_OWNER_ID:''})
-  const authorization='Basic '+Buffer.from('carfinder:old-password').toString('base64')
+  const {app,call,auth}=await fixture(t,{CAR_FINDER_OWNER_ID:''})
+  const authorization='Basic '+Buffer.from('retired:unused').toString('base64')
   assert.equal((await call('/healthz')).code,200)
+  const denied=await call('/data',{authorization})
+  assert.equal(denied.code,401)
+  assert.equal(denied.headers['www-authenticate'],undefined)
   assert.equal((await call('/status',{host:'other.example.com'})).code,403)
   assert.equal((await call('/status',{host:'localhost:'+app.port})).code,403)
   const home=await call('/')
   assert.match(home.body,/Log in/)
-  assert.doesNotMatch(home.body,/fixture-secret|old-password|tracking.json|let data=|carfinder-v1/)
+  assert.doesNotMatch(home.body,/fixture-secret|tracking.json|let data=|carfinder-v1/)
   assert.equal((await auth('github')).code,503)
   assert.equal((await auth('login/options')).code,503)
   for(const path of ['/dashboard','/index.html']){
