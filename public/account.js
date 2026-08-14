@@ -3,6 +3,12 @@
   const channel=window.BroadcastChannel?new BroadcastChannel('carfinder-signin'):null
   if(channel)channel.onmessage=()=>poll()
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+  // Ask supported authenticators to refresh existing labels after sign-in.
+  if(profile.owner&&window.PublicKeyCredential?.signalCurrentUserDetails){
+    PublicKeyCredential.signalCurrentUserDetails({
+      rpId:location.hostname,userId:profile.id,name:profile.username,displayName:profile.username
+    }).catch(()=>{})
+  }
   $('account').hidden=false
   $('account').onclick=()=>showAccount()
   const day=timestamp=>new Date(timestamp).toLocaleDateString()
