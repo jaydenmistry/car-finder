@@ -16,7 +16,7 @@ export async function site(options={}){
   await new Promise(resolve=>probe.close(resolve))
   const env={...process.env,CAR_FINDER_DATA_DIR:dir,CAR_FINDER_HOST:'127.0.0.1',
     CAR_FINDER_PORT:String(port),CAR_FINDER_ORIGIN:'http://localhost:'+port,
-    CAR_FINDER_OWNER_ID:'101',GITHUB_CLIENT_ID:'fixture-id',GITHUB_CLIENT_SECRET:'fixture-secret',
+    CAR_FINDER_OWNER_ID:'101',CAR_FINDER_OWNER_NAME:'',GITHUB_CLIENT_ID:'fixture-id',GITHUB_CLIENT_SECRET:'fixture-secret',
     MARKETCHECK_API_KEY:'',CAR_FINDER_CENTER:'',...options}
   let app
   async function start(){

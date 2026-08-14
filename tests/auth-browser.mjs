@@ -23,6 +23,7 @@ export async function signIn(page,app){
     await page.click('main .login')
     assert.ok(await page.isVisible('#passkey'))
     assert.ok(await page.isVisible('#github'))
+    assert.equal(await page.locator('input[type="password"]').count(),0)
     await page.keyboard.press('Escape')
   }
   await page.setViewportSize({width:1350,height:990})
@@ -38,9 +39,10 @@ export async function signIn(page,app){
     return r.status
   },token)
   assert.equal(result,403)
-  const account=async()=>{
+  const account=async(expected='jay_')=>{
     await page.click('#account')
     await page.waitForSelector('#logout')
+    assert.equal(await page.locator('.account-panel .row strong').innerText(),expected)
   }
   const logout=async()=>{
     await page.click('#logout')
@@ -76,7 +78,7 @@ export async function signIn(page,app){
   await github()
   await page.click('[data-tab="saved"]')
   assert.equal(await page.locator('article').count(),0)
-  await account()
+  await account('@Guest')
   assert.equal(await page.locator('#addMember').count(),0)
   await page.fill('#keyName','Guest device')
   await page.click('#createKey button')
@@ -99,5 +101,7 @@ export async function signIn(page,app){
   await page.click('main .login')
   await page.click('#passkey')
   await page.waitForURL(dashboard)
+  await account()
+  await page.click('#close')
   console.log('Owner setup, passkey login, GitHub fixture, separate saves and revocation passed')
 }

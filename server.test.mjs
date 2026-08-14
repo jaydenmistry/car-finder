@@ -132,6 +132,20 @@ test('seven-day sessions protect dashboard, private searches and refreshes throu
   assert.equal((await call('/data',{cookie:next.cookie})).code,401)
 })
 
+test('owner aliases change both passkey labels without changing the account',async t=>{
+  const alias='Example </script> name'
+  const {auth,call,github}=await fixture(t,{CAR_FINDER_OWNER_NAME:alias})
+  const {cookie}=await github('owner')
+  const account=JSON.parse((await auth('account',cookie)).body)
+  const options=JSON.parse((await auth('register/options',cookie)).body)
+  assert.equal(account.username,alias)
+  assert.equal(options.user.name,alias)
+  assert.equal(options.user.displayName,alias)
+  assert.equal(options.user.id,account.id)
+  assert.ok(!(await call('/dashboard',{cookie})).body.includes(alias))
+  assert.ok(!(await call('/')).body.includes(alias))
+})
+
 test('only the owner manages members, removal immediately revokes their sessions',async t=>{
   const {auth,github,call}=await fixture(t)
   const {cookie}=await github('owner')
@@ -157,6 +171,8 @@ test('setup links expire, replace old links and cannot sign in by themselves',as
   const start=await auth('register/options','',{setup})
   const options=JSON.parse(start.body)
   assert.equal(options.rp.id,host)
+  assert.equal(options.user.name,'jay_')
+  assert.equal(options.user.displayName,'jay_')
   assert.equal(options.authenticatorSelection.userVerification,'required')
   assert.equal((await call('/data',{cookie:start.cookie})).code,401)
   assert.equal((await auth('register/verify',start.cookie,{})).code,403)
