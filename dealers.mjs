@@ -25,7 +25,9 @@ export function parseDealerPage(text,key){
     if(!(price>=3000 && price<20000 && miles>=1000 && miles<=150000 && distance<=searchMiles) || (mpg && mpg<=15))continue
     const date=d.listedAt?.slice(0,10)
     if(!date || !Number.isFinite(Date.parse(date)))continue
-    const photo=Object.values(r).find(x=>x?.__typename==='ListingImageConnection')?.edges?.[0]?.node?.url
+    const gallery=Object.values(r).find(x=>x?.__typename==='ListingImageConnection')
+    const photos=[...new Set((gallery?.edges||[]).map(edge=>edge.node?.url)
+      .filter(url=>typeof url==='string'&&url.startsWith('https://listings-prod.tcimg.net/')))].slice(0,20)
     const dealer=cards[r.dealership?.__ref]?.name||d.dealerCity
     const title=v.style?.name||v.style?.trimName||''
     const model=v.model.name
@@ -39,7 +41,12 @@ export function parseDealerPage(text,key){
       body:v.bodyStyle==='SEDAN'?'Sedan':'Other',vin:v.vin,seen:date,
       url:'https://www.truecar.com/used-cars-for-sale/listing/'+v.vin+'/',
       city:d.dealerCity,distance:Math.round(distance*10)/10,
-      photo:photo?.startsWith('https://listings-prod.tcimg.net/')?photo:null,
+      photo:photos[0]||null,photos:photos.length>1?photos:undefined,
+      dealer,ownerCount:h.ownerCount,stock:d.stockNumber,trim:v.style?.trimName,
+      transmission:d.transmission||v.transmission,drive:d.driveTypeAcronym,fuel:d.fuelType||v.fuelType,
+      exterior:d.exteriorColorName||v.exteriorColor,interior:d.interiorColorName||v.interiorColor,
+      features:v.keyFeatures?.filter(x=>typeof x==='string'&&x!=='Unknown').slice(0,24),
+      cityMpg:v.mpg?.city,highwayMpg:v.mpg?.highway,
       rating,headline:ratingText?'TrueCar · '+ratingText+' price':'Dealer listing',
       note,links:{'Search page':searchURL(key)},ask:'Could you share the full history report, maintenance records and an itemized price including all dealer fees?'})
   }

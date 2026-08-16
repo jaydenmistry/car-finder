@@ -53,6 +53,16 @@ test('dealer filter checks reported title, price, distance, mileage and mpg',()=
    return parseDealerPage('<script id="__NEXT_DATA__">'+JSON.stringify(data)+'</script>','lexus/is')
  }
  assert.equal(parse().length,1)
+ const [detailed]=parse({transmission:'Automatic',exteriorColor:'Silver',interiorColor:'Black',
+   keyFeatures:['Moonroof','Bluetooth','Unknown'],mpg:{city:19,highway:28,combined:22},
+   details:{...vehicle.details,driveTypeAcronym:'RWD',exteriorColorName:'Liquid Platinum'}})
+ assert.equal(detailed.drive,'RWD')
+ assert.equal(detailed.transmission,'Automatic')
+ assert.equal(detailed.exterior,'Liquid Platinum')
+ assert.equal(detailed.interior,'Black')
+ assert.deepEqual(detailed.features,['Moonroof','Bluetooth'])
+ assert.equal(detailed.cityMpg,19)
+ assert.equal(detailed.highwayMpg,28)
  assert.equal(parse({},false).length,0)
  assert.equal(parse({mileage:151000}).length,0)
  assert.equal(parse({mpg:{combined:14}}).length,0)
