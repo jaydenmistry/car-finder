@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { parseOwners } from './marketcheck.mjs'
 import { parseCenter } from './location.mjs'
 import { milesFrom, listingLink, screen, facebookLink, priority } from './rules.mjs'
 
@@ -72,4 +73,15 @@ test('indexed ad links reject redirects, title brands and auction bids',()=>{
   assert.equal(screen({...item,url},now).source,'Autotrader')
   for(const patch of [{auction:true},{titleStatus:'branded'},{status:'sold'},{url:'https://ebay.com.evil.test/itm/1234'}])
     assert.equal(screen({...item,url,...patch},now),null)
+})
+
+test('owner details retain available specs without returning credentials or seller contact data',()=>{
+  const ad={build:{make:'Honda',model:'Accord',trim:'Touring',engine:'2.0T',year:2019},
+    price:15000,miles:90000,listing_url:'https://example.org/car',dealer:{city:'Duluth',state:'GA',phone:'private'},
+    media:{photo_links:['https://example.org/photo','https://example.org/photo','https://example.org/private?api_key=fixture']}}
+  const [listing]=parseOwners({listings:[ad]},'fixture')
+  assert.equal(listing.trim,'Touring')
+  assert.equal(listing.engine,'2.0T')
+  assert.deepEqual(listing.photos,['https://example.org/photo'])
+  assert.doesNotMatch(JSON.stringify(listing),/fixture|private|phone/)
 })

@@ -32,6 +32,17 @@ export function parseOwners(payload,key){
     const url=adLink(ad.vdp_url||ad.listing_url,key)
     if(!url)continue
     const item={name,price,miles,url,city:d.city,distance:Math.round(distance*10)/10}
+    // Keep only display fields from this response. Never follow a media URL with an API key.
+    const fields={trim:b.trim,engine:b.engine,transmission:b.transmission,drive:b.drivetrain,
+      fuel:b.fuel_type,body:b.body_type,exterior:ad.exterior_color,interior:ad.interior_color}
+    for(const [label,value] of Object.entries(fields)){
+      if(typeof value==='string'&&value.trim()&&value.length<100)item[label]=value.trim()
+    }
+    if(/^[A-HJ-NPR-Z0-9]{17}$/.test(ad.vin))item.vin=ad.vin
+    if(Number.isInteger(b.horsepower)&&b.horsepower>0)item.hp=b.horsepower
+    if(Array.isArray(ad.media?.photo_links)){
+      item.photos=[...new Set(ad.media.photo_links.filter(x=>typeof x==='string'&&x.length<3000&&adLink(x,key)))].slice(0,20)
+    }
     if(!JSON.stringify(item).includes(key))rows.set(url,item)
   }
   return [...rows.values()]
