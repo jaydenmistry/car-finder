@@ -55,7 +55,7 @@ function check(){
 const server=createServer(async (req,res)=>{
   const scriptNonce=nonce()
   const send=(code,body,type='application/json')=>{
-    res.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' 'nonce-${scriptNonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
+    res.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' 'nonce-${scriptNonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
     res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',
       'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'})
     res.end(type==='application/json'?JSON.stringify(body):body)

@@ -15,6 +15,7 @@ export async function snapshot(){
     if(distance!==null)row.distance=Math.round(distance*10)/10
     if(!row.file)continue
     const data=await readFile(row.file)
+    row.coverURL=row.photo
     row.photo='data:image/'+(row.file.endsWith('webp')?'webp':'jpeg')+';base64,'+data.toString('base64')
   }
   const pages=Object.entries(dealers).map(([key,p])=>({key,checked:p.checked,error:p.error,count:p.items?.length}))
@@ -27,7 +28,17 @@ export async function build(){
   await prepareData()
   const payload=JSON.stringify(await snapshot()).replaceAll('<','\\u003c')
   const logic=(await text('rules.mjs')).replace(/^export /gm,'')
-  const html=(await text('template.html')).replace('/*RULES*/',()=>logic).replace('/*DATA*/',()=>payload)
+  // Keep the local snapshot portable, including its typefaces and artwork.
+  const asset=async(file,type)=>'data:'+type+';base64,'+(await readFile('public/'+file)).toString('base64')
+  const css=(await text('public/dashboard.css'))
+    .replace('__NORMAL__',await asset('inter-tight-latin-wght-normal.woff2','font/woff2'))
+    .replace('__ITALIC__',await asset('inter-tight-latin-wght-italic.woff2','font/woff2'))
+    .replace('__HERO__',await asset('lexus.webp','image/webp'))
+  const listingUI=await text('public/listings.js'),details=await text('public/details.js')
+  const html=(await text('template.html')).replaceAll('__LOGO__',await asset('mark.svg','image/svg+xml'))
+    .replace('/*DASHBOARD_CSS*/',()=>css).replace('/*RULES*/',()=>logic)
+    .replace('/*LISTINGS*/',()=>listingUI).replace('/*DETAILS*/',()=>details)
+    .replace('/*DATA*/',()=>payload)
   const tmp=files.index+'.'+process.pid+'.tmp'
   await writeFile(tmp,html)
   await rename(tmp,files.index)
