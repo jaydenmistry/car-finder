@@ -47,6 +47,15 @@ export function listingLink(input){
   return null
 }
 
+// Prefer structured specs. Never decode a model number as engine displacement.
+export function listingSpecs(row){
+  const value=x=>typeof x==='string'&&!/^(unknown|n\/a)$/i.test(x.trim())?x.trim():''
+  const name=row.name||''
+  const trim=value(row.trim)||name.match(/\b(?:F[ -]?Sport|Grand Touring(?: Reserve)?|Touring|Limited|Premium(?: Plus)?|Signature|EX-?L|Type [SR]|Advance|XSE|XLE|Luxe|STI|A-Spec|Technology)(?: Package)?\b/i)?.[0]
+  const engine=value(row.engine)||value(row.modelEngine)||name.match(/\b(?:[1-9]\.\d\s?(?:L|T)(?:\s+(?:turbo\s+)?(?:V-?[68]|I-?4))?|V-?[68]|I-?4)\b/i)?.[0]
+  return {trim,engine}
+}
+
 export function reasons(row) {
   // Preference points express what to look at first, not an appraisal.
   const year=Number(row.name.match(/\b(?:19|20)\d{2}\b/)?.[0])||2000
@@ -104,8 +113,9 @@ export function sortMatches(rows) {
   return [...rows].sort((a,b)=>priority(b)-priority(a) || a.miles-b.miles || a.price-b.price)
 }
 
-export function shortlist(row){
-  if(!row.track || !row.clean || row.sold || row.inactive || row.group==='avoid' ||
+export function shortlist(row,{beforeFirstScan=false}={}){
+  if(!row.track && !(beforeFirstScan && row.snapshot && row.group==='picks'))return false
+  if(!row.clean || row.sold || row.inactive || row.group==='avoid' ||
     row.body!=='Sedan' || row.damage || row.accidents>0 || row.rating==='HIGH' ||
     row.modified || (row.mpg && parseInt(row.mpg)<=15))return false
   return priority(row)>=60 && reasons(row).some(([k])=>k==='Power'||k==='Higher trim')

@@ -56,7 +56,8 @@
       "Fuel economy": "https://www.kbb.com/subaru/impreza/2014/wrx-sedan-4d/"
     },
     "file": "photos/5202569453340705.jpg",
-    "mpg": "21"
+    "mpg": "21",
+    "modelEngine": "2.5L turbo 4-cylinder"
   },
   {
     "name": "2020 Infiniti Q50 3.0t Luxe",
@@ -87,7 +88,8 @@
     "file": "photos/29470053065985794.webp",
     "localRef": 11832,
     "mpg": "22–23",
-    "modified": true
+    "modified": true,
+    "modelEngine": "3.0L twin-turbo V6"
   },
   {
     "name": "2017 Lexus IS 200t F Sport",
@@ -116,7 +118,8 @@
       "Lexus specs": "https://pressroom.lexus.com/lexus-restyles-2017-is350-is200-sedan-bolsters-safety-tech/"
     },
     "file": "photos/2057368631615663.jpg",
-    "mpg": "26"
+    "mpg": "26",
+    "modelEngine": "2.0L turbo inline-4"
   },
   {
     "name": "2017 Lexus GS 350",
@@ -142,7 +145,8 @@
       "Lexus specs": "https://pressroom.lexus.com/2017-lexus-gs350-gs200t-gs450h/"
     },
     "file": "photos/1751628179863050.jpg",
-    "mpg": "22–23"
+    "mpg": "22–23",
+    "modelEngine": "3.5L V6"
   },
   {
     "name": "2015 Infiniti Q50 3.7 Premium",
@@ -169,7 +173,8 @@
       "Specs": "https://www.kbb.com/infiniti/q50/2015/37-premium-sedan-4d/"
     },
     "file": "photos/30233958559626456.webp",
-    "mpg": "22–23"
+    "mpg": "22–23",
+    "modelEngine": "3.7L V6"
   },
   {
     "name": "2013 Lexus GS 350",
