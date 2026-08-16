@@ -1,7 +1,8 @@
 import { ownerSearch } from './marketcheck.mjs'
 import { files } from './paths.mjs'
 import { workerEnv } from './worker-env.mjs'
-import { createAuth } from './auth.mjs'
+import { listingDetails } from './listing.mjs'
+import { createAuth, readJSON } from './auth.mjs'
 import { openAccounts, appOrigin } from './accounts.mjs'
 import { githubOAuth, nonce } from './github.mjs'
 import { createServer } from 'node:http'
@@ -86,6 +87,15 @@ const server=createServer(async (req,res)=>{
     if(!user){
       if(dashboard&&req.method==='GET')return redirect('/?login=required')
       return send(401,{error:'Sign in required'})
+    }
+    if(path==='/listing'&&req.method==='POST'){
+      if(req.headers.origin!==origin||req.headers['x-car-finder']!=='listing')return send(403,{})
+      let request
+      try{request=await readJSON(req)}catch{return send(400,{})}
+      try{
+        const details=await listingDetails(request.url)
+        return details?send(200,details):send(404,{})
+      }catch{return send(502,{})}
     }
     if(['/refresh','/owners'].includes(req.url) && req.method==='POST'){
       if(req.headers.origin!==origin || req.headers['x-car-finder']!=='refresh')return send(403,{})
