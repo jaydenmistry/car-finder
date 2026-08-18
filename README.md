@@ -8,9 +8,15 @@ Car Finder tracks Japanese cars across marketplaces and dealer inventories. Its 
 
 ## Inside the dashboard
 
-![Car Finder dashboard showing three car listings with mileage, asking prices, market comparisons and saved selections](docs/dashboard.jpg)
+![Dark dashboard with three recommended sedans, asking prices, mileage and history indicators](docs/dashboard.jpg)
 
-*One live run tracked **370 active ads** and shortlisted **19**. Four additional sites surfaced **45 distinct VINs** absent from the Facebook and TrueCar results. The preview uses a public reference point and hides city names.*
+**[Compact list](docs/list.jpg)** · **[Desktop details](docs/details.jpg)** · **[Mobile details](docs/mobile.jpg)**
+
+*One live run tracked **370 active ads** and shortlisted **19**. Four additional sites surfaced **45 distinct VINs** absent from the Facebook and TrueCar results. The screenshots use a public reference point and hide city names.*
+
+The dashboard opens on **Best matches**. Choose photo cards or a compact list. Each browser remembers the layout for the signed-in account.
+
+Open a car to see its trim, engine, horsepower, mileage, title and VIN. The [detail panel](public/details.js) slides in from the right on desktop and fills the screen on mobile. Use the arrow keys to move between listings, or enlarge a photo and step through the gallery. Closing the panel returns you to the same place in the results.
 
 ## What counts as a price drop?
 
@@ -31,18 +37,20 @@ The VIN identifies the vehicle. The listing URL identifies the offer. Keeping th
 | **Screen** | [Distance and eligibility checks](rules.mjs) filter by radius, budget, mileage and title language. The [server](location.mjs) computes straight-line distances without embedding the configured search coordinates in the page. |
 | **Track** | [Listing history](track.mjs) records distinct asking prices. The first scan establishes a baseline. If an ad disappears, its history stays available for 180 days so a returning ad can resume its timeline. |
 | **Rank** | [Scoring rules](rules.mjs) show the point contribution of mileage, model year, trim, performance and price. Known damage can disqualify a car even when its title is clean. |
+| **Inspect** | A [detail lookup](listing.mjs) checks the VIN on TrueCar or the listing ID and original URL on CarSearch.Pro before showing extra photos, specs, seller notes and history warnings. |
 | **Compare** | The [dashboard](template.html) shows price and mileage differences between saved cars. Bookmarks and manual entries stay in browser storage, separated by account. |
 
 ### Engineering decisions
 
 - **Single writer, persistent state.** A [Node.js server](server.mjs) starts a separate refresh process. A file lock prevents overlapping checks, and each JSON file is replaced by an atomic rename. This keeps deployment simple for a single replica. Multiple writers would need coordinated storage.
 - **Failure isolation.** A failed search retains its previous results. The dashboard shows source timestamps and warnings so a stale feed is visible even when the server is healthy.
+- **On-demand details.** The panel shows tracked data immediately. The server limits supplemental lookups to two at a time and caches up to 60 responses for 15 minutes. A late response cannot replace the car you are now viewing. If the source fails, the original listing and its price history remain available.
 - **Invite-only access.** [GitHub OAuth with PKCE](github.mjs) and [WebAuthn passkeys](auth.mjs) identify the same account. Permanent GitHub IDs protect invitations against username changes. The [account store](accounts.mjs) uses SQLite foreign keys to revoke sessions and passkeys when a member is removed.
 - **Deployment checks.** Docker replacement tests preserved listing history, an active session and a working passkey. The [HTTP tests](server.test.mjs) exercise authentication, origin checks and coordinate privacy. [Browser tests](browser-test.mjs) cover filtering, saving and comparison at desktop and mobile widths. A [virtual authenticator](tests/auth-browser.mjs) exercises enrollment and sign-in across a server restart.
 
 ## Finding owner listings
 
-The **Owners** queue holds leads until you check the title. Confirming a clean title moves the ad to **Saved**. You can undo the check. Both actions stay in your browser. For listings with an unknown seller, use **Price history & details → Mark as owner listing** once you verify ownership.
+The **Owners** queue holds leads until you check the title. Confirming a clean title moves the ad to **Saved**. You can undo the check. Both actions stay in your browser. For listings with an unknown seller, open the car and choose **Mark as owner listing** once you verify ownership.
 
 | Source | How it enters the dashboard |
 | --- | --- |
@@ -67,7 +75,7 @@ Create a private `.env` with `CAR_FINDER_OWNER_ID` set to your numeric GitHub ID
 
 1. Run `npm start` to serve the app and start the tracker.
 2. In a second terminal, run `npm run setup`. Open the private one-time link within 15 minutes and register an owner passkey. No GitHub sign-in is needed for this step.
-3. Open **Marketplace** to see the reviewed examples while the first scan runs. Save two cars, then open **Saved** to compare them.
+3. Open **More → Marketplace** to see the reviewed examples while the first scan runs. Save two cars, then open **Saved** to compare them.
 4. To enable GitHub sign-in and invite others, configure a [GitHub OAuth app](DOKPLOY.md#setup) for the same origin. Use **Account → Manage access** to grant or revoke access.
 
 The bundled searches cover Japanese cars in one regional market. Set `CAR_FINDER_CENTER` privately as a comma-separated latitude and longitude to move the 60-mile search radius within that market. Use a public landmark for shared dashboards, since displayed distances can reveal an approximate search area.
@@ -83,4 +91,4 @@ For continuous operation, see the [Docker Compose and Dokploy guide](DOKPLOY.md)
 
 ## Coverage and limits
 
-Each automatic search reads one batch of public results. The [regional lookup table](cities.json) includes city centers from the [US Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) and public listing areas. The Marketplace index can lag or omit ads. Dealer history, title claims and manually reviewed notes may disagree. The score measures fit for the configured preferences. Verify the VIN, service records and total price before making an offer.
+Each automatic search reads one batch of public results. The [regional lookup table](cities.json) includes city centers from the [US Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) and public listing areas. The Marketplace index can lag or omit ads. The panel labels factory specs for reviewed models. A missing trim or engine can come from an explicit label in the ad title. Fields without a source stay marked **Not listed**. Dealer history, title claims and manually reviewed notes may disagree. The score measures fit for the configured preferences. Verify the VIN, service records and total price before making an offer.
