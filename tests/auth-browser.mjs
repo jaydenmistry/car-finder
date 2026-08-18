@@ -55,6 +55,7 @@ export async function signIn(page,app){
   await page.click('#addMember button')
   await page.waitForSelector('[data-revoke]')
   await page.click('#close')
+  await page.click('#more')
   await page.click('[data-tab="picks"]')
   await page.locator('[data-pin]').first().click()
   await account()
