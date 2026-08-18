@@ -129,7 +129,24 @@ try {
   assert.equal(await p.evaluate(()=>document.querySelector('#detailScroll').scrollTop),0)
   await p.click('#closeCar')
   await p.click('#gridMode')
-  await p.locator('article').filter({hasText:'2017 Lexus IS 200t F Sport'}).locator('.pin').click()
+  if(hosted){
+    const stalled=new Promise(resolve=>p.route('**/listing',route=>resolve(route),{times:1}))
+    await lexus.locator('.open').click()
+    const route=await stalled
+    await p.click('#nextCar')
+    const nextTitle=await p.innerText('#vehicleTitle')
+    const finished=p.waitForEvent('requestfinished',req=>req===route.request())
+    await route.fulfill({json:{engine:'Wrong vehicle',sold:true}})
+    await finished
+    assert.equal(await p.innerText('#vehicleTitle'),nextTitle)
+    assert.doesNotMatch(await p.innerText('#specs'),/Wrong vehicle|Reported sold/)
+    await p.route('**/listing',req=>req.fulfill({status:502,json:{}}),{times:1})
+    await p.click('#prevCar')
+    await p.waitForSelector('.loadNote:has-text("Showing saved details")')
+    assert.match(await p.innerText('.keyFacts'),/241 hp/)
+    await p.click('#closeCar')
+  }
+  await lexus.locator('.pin').click()
   await p.reload()
   await selectTab('saved')
   assert.equal(await p.locator('article').count(),1)
