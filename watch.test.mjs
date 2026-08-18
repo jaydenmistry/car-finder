@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { advance, view } from './track.mjs'
-import { priority,shortlist } from './rules.mjs'
+import { dealerDetails,indexDetails } from './listing.mjs'
+import { priority,shortlist,listingSpecs } from './rules.mjs'
 import { parseDealerPage } from './dealers.mjs'
 
 const sample={url:'https://www.facebook.com/marketplace/item/123',source:'Facebook', name:'2016 Lexus IS 350 F Sport', miles:110000,price:14000,body:'Sedan',clean:true,group:'picks'}
@@ -114,4 +115,61 @@ test('matching VINs share warnings but keep separate amounts',()=>{
  assert.match(b.note,/2 reported/)
  const [,original]=view(step(null,1,[second,flagged]),[])
  assert.equal(original.note,'Known accidents')
+})
+
+test('best matches can use reviewed examples only before the first scan',()=>{
+ const row={...sample,snapshot:true}
+ const initial={beforeFirstScan:true}
+ assert.equal(shortlist(row),false)
+ assert.equal(shortlist(row,initial),true)
+ for(const fields of [{snapshot:false},{group:'owners'},{sold:true},{damage:true},{clean:false},{modified:true}]){
+   assert.equal(shortlist({...row,...fields},initial),false)
+ }
+})
+
+test('specs prefer structured fields and distinguish trim and displacement from model numbers',()=>{
+ const name='2017 Lexus IS 200t F Sport'
+ assert.deepEqual(listingSpecs({name}),{trim:'F Sport',engine:undefined})
+ assert.deepEqual(listingSpecs({name,trim:'F Sport package',engine:'2L turbo'}),{trim:'F Sport package',engine:'2L turbo'})
+ assert.deepEqual(listingSpecs({name:'Infiniti Q50 3.0t LUXE',engine:'Unknown'}),{trim:'LUXE',engine:'3.0t'})
+ assert.deepEqual(listingSpecs({name:'2017 Lexus GS 350',modelEngine:'3.5L V6'}),{trim:undefined,engine:'3.5L V6'})
+})
+
+test('vehicle detail pages must match the requested VIN and keep title warnings',()=>{
+ const vin='00000000000000001'
+ const photo='https://listings-prod.tcimg.net/example.jpg'
+ const listing={__typename:'Listing',vehicle:{vin,style:{__ref:'style'},engine:'V6',sellerNotes:'<b>Dealer</b><br>example@example.org'},
+   vehicleDetails:{specGroups:[{facets:[{name:'Horsepower',units:'hp',value:'300'}]}],
+     highlightsComfort:['Moonroof'],vehicleHistory:{accidentCount:0,isFleetCar:true,titleInfo:{isSalvage:true}}},
+   gallery:{__typename:'ImageConnection',totalCount:5,edges:[photo,photo,'https://example.org/other'].map(url=>({node:{url}}))}}
+ const data={props:{pageProps:{__APOLLO_STATE__:{listing,style:{trimLevel:'Luxe'}}}}}
+ const html='<script id="__NEXT_DATA__">'+JSON.stringify(data)+'</script>'
+ assert.equal(dealerDetails(html,'other'),undefined)
+ assert.equal(dealerDetails('unavailable',vin),undefined)
+ const details=dealerDetails(html,vin)
+ assert.equal(details.hp,300)
+ assert.equal(details.trim,'Luxe')
+ assert.equal(details.accidents,0)
+ assert.deepEqual(details.titleWarnings,['Salvage history'])
+ assert.deepEqual(details.warnings,['Fleet use reported'])
+ assert.deepEqual(details.photos,[photo])
+ assert.equal(details.photoCount,5)
+ assert.deepEqual(details.features,['Moonroof'])
+ assert.equal(details.description,'Dealer\n[email removed]')
+})
+
+test('index details match both offer identifiers and exclude unrelated fields',()=>{
+ const photo='https://example.org/front.jpg'
+ const ad={id:'abc',listing_url:sample.url+'?ref=abc',listing_status:'sold',primary_image_url:photo,
+   image_urls:[photo,'http://example.org/back.jpg','javascript:alert(1)'],factory_engine:'V6',
+   description:'Ask 555-123-4567',price:100,title_status:'branded'}
+ assert.equal(indexDetails([ad],'wrong',sample.url),undefined)
+ assert.equal(indexDetails(ad,'abc',sample.url+'4'),undefined)
+ const details=indexDetails([{id:'abc'},ad],'abc',sample.url)
+ assert.deepEqual(details.photos,[photo])
+ assert.equal(details.engine,'V6')
+ assert.equal(details.description,'Ask [phone removed]')
+ assert.equal(details.titleStatus,'branded')
+ assert.equal(details.sold,true)
+ assert.equal(details.price,undefined)
 })

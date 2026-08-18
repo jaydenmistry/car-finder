@@ -203,3 +203,15 @@ test('owner searches use a coarse location, discard private fields and keep list
   assert.ok(!JSON.stringify(result).includes('phone'))
   await assert.rejects(ownerSearch(key,async()=>({ok:false})),/unavailable/)
 })
+
+test('listing details require an authenticated dashboard request for an existing offer',async t=>{
+  const {call,github}=await fixture(t)
+  const body={url:'https://example.org/not-in-inventory'}
+  const headers={origin,'x-car-finder':'listing'}
+  assert.equal((await call('/listing',headers,body)).code,401)
+  const {cookie}=await github('owner')
+  assert.equal((await call('/listing',{cookie,origin},body)).code,403)
+  assert.equal((await call('/listing',{...headers,cookie,origin:'https://other.example.org'},body)).code,403)
+  assert.equal((await call('/listing',{...headers,cookie},body)).code,404)
+  assert.equal((await call('/listing',{...headers,cookie},[])).code,400)
+})
