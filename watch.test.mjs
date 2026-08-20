@@ -37,9 +37,10 @@ test('price references never mix sources or duplicate aliases',()=>{
  assert.equal(view(state,[linked]).length,1)
  assert.equal(view(state,[linked])[0].price,14000)
 })
-test('mileage can reverse a preference for a newer accord',()=>{
+test('a pricier accord must offer enough mileage savings to beat a lexus',()=>{
  const accord={...sample,name:'2020 Honda Accord Touring 2.0T',price:18000}
- assert.ok(priority(accord)>priority(sample))
+ assert.ok(priority(sample)>priority(accord))
+ assert.ok(priority({...accord,miles:60000})>priority({...sample,miles:140000}))
  assert.ok(priority({...sample,miles:60000})>priority({...accord,miles:140000}))
  assert.ok(priority(sample)>priority({...sample,name:'2016 Sedan 350 F Sport'}))
  assert.ok(shortlist({...sample,track:{}}))
