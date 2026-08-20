@@ -1,10 +1,12 @@
 import { searchMiles } from './rules.mjs'
 import { cityDistance } from './location.mjs'
 
-export const searches=['honda/accord:touring','lexus/is','lexus/gs','lexus/es','toyota/avalon','acura/tlx','toyota/camry:xse','mazda/mazda6','honda/accord:sport','lexus/is:is-350','honda/accord:ex-l','infiniti/q50','toyota/camry:xle','acura/ilx','lexus/ls','lexus/rc']
-export function searchURL(key){
+export const searches=['honda/accord:touring','lexus/is','lexus/gs','lexus/es','toyota/avalon','acura/tlx','toyota/camry:xse','mazda/mazda6','honda/accord:sport','lexus/is:is-350','honda/accord:ex-l','infiniti/q50','toyota/camry:xle','acura/ilx','lexus/ls','lexus/rc',
+  'acura/tl','acura/rlx','infiniti/g','toyota/camry','honda/accord','infiniti/m','infiniti/q70',
+  'subaru/legacy','mazda/mazda3','lexus/ct','lexus/hs','honda/civic:si','acura/tsx','acura/integra','nissan/maxima']
+export function searchURL(key,page=1){
   const [model,trim]=key.split(':')
-  return 'https://www.truecar.com/used-cars-for-sale/listings/'+model+'/price-below-20000/location-alpharetta-ga/?searchRadius=75'+(trim?'&trim='+trim:'')
+  return 'https://www.truecar.com/used-cars-for-sale/listings/'+model+'/price-below-20000/location-alpharetta-ga/?searchRadius=75'+(trim?'&trim='+trim:'')+(page>1?'&page='+page:'')
 }
 
 // Parse the public listing cards already included in the search page.
@@ -28,7 +30,7 @@ export function parseDealerPage(text,key){
     const gallery=Object.values(r).find(x=>x?.__typename==='ListingImageConnection')
     const photos=[...new Set((gallery?.edges||[]).map(edge=>edge.node?.url)
       .filter(url=>typeof url==='string'&&url.startsWith('https://listings-prod.tcimg.net/')))].slice(0,20)
-    const dealer=cards[r.dealership?.__ref]?.name||d.dealerCity
+    const dealer=cards[r.dealership?.__ref]?.name
     const title=v.style?.name||v.style?.trimName||''
     const model=v.model.name
     const label=title.toLowerCase().startsWith(model.toLowerCase()+' ')?title:model+' '+title
@@ -53,25 +55,38 @@ export function parseDealerPage(text,key){
   return items
 }
 
-export async function updateDealers(old={},limit=2){
+// Read advertised next pages in order. Commit the batch only after all pages succeed.
+export async function dealerBatch(key,request=fetch,pause=ms=>new Promise(r=>setTimeout(r,ms))){
+  const offers=new Map()
+  for(let page=1;page<=3;page++){
+    if(page>1)await pause(900)
+    const res=await request(searchURL(key,page),{signal:AbortSignal.timeout(13000)})
+    if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{status:res.status})
+    const html=await res.text()
+    const size=offers.size
+    for(const row of parseDealerPage(html,key))offers.set(row.url,row)
+    if((page>1&&size===offers.size)||!html.includes('page='+(page+1)))break
+  }
+  return [...offers.values()]
+}
+
+export async function updateDealers(old={},limit=6){
   const next=structuredClone(old)
   const keys=searches.slice().sort((a,b)=>(old[a]?.attempt||'').localeCompare(old[b]?.attempt||''))
   for(const key of keys.slice(0,limit)){
     const attempt=new Date().toISOString()
     let stop=false
     try{
-      const res=await fetch(searchURL(key),{signal:AbortSignal.timeout(20000)})
-      stop=[403,429].includes(res.status)
-      if(!res.ok)throw Error('HTTP '+res.status)
-      const items=parseDealerPage(await res.text(),key)
+      const items=await dealerBatch(key)
       next[key]={attempt,checked:attempt,items}
       console.log(key,items.length,'matching dealer ads')
     }catch(e){
+      stop=[403,429].includes(e.status)
       console.warn(key,e.message)
       next[key]={...old[key],attempt,error:e.message}
     }
     if(stop)break
-    if(limit>1)await new Promise(r=>setTimeout(r,1500))
+    if(limit>1)await new Promise(r=>setTimeout(r,950))
   }
   return next
 }
