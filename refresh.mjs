@@ -1,3 +1,4 @@
+import { updateLocal } from './inventory.mjs'
 import { center } from './location.mjs'
 import { files, prepareData } from './paths.mjs'
 // Use the public Advanced Search in a fresh Chromium context. No Facebook
@@ -15,8 +16,8 @@ const channels=[
   ['CarGurus','cargurus,cgu'],['eBay Motors','ebay']
 ]
 
-async function search(page,source,make=''){
-  const rows=await page.evaluate(async ({make,source})=>{
+async function search(page,source,make='',min=3000,max=19999){
+  const rows=await page.evaluate(async ({make,source,min,max})=>{
     const set=(field,value)=>{
       const control=document.getElementById('search'+field)
       control.value=value
@@ -24,8 +25,8 @@ async function search(page,source,make=''){
     }
     set('Brand',make)
     set('Source',source)
-    set('MinPrice',3000)
-    set('MaxPrice',19999)
+    set('MinPrice',min)
+    set('MaxPrice',max)
     set('Terms',', GA')
     set('Sort','newest')
     // page.evaluate itself has no Playwright action timeout.
@@ -38,8 +39,10 @@ async function search(page,source,make=''){
     return originalSearchResults.filter(x=>source.split(',').includes(x.source) && x.status==='active')
       .map(x=>({name:x.title,price:x.price,miles:x.mileage,city:x.location,
         lat:x.latitude,lon:x.longitude,id:x.id,url:x.listing_url,vin:x.vin,
-        photo:x.image,seen:x.first_seen,auction:x.is_auction,titleStatus:x.title_status}))
-  },{source,make})
+        photo:x.image,seen:x.first_seen,auction:x.is_auction,titleStatus:x.title_status,
+        engine:x.engine,transmission:x.transmission,exterior:x.exterior_color,interior:x.interior_color,
+        owner:/\b(?:private (?:seller|party)|for sale by owner|selling my (?:own|personal))\b/i.test(x.description||'')}))
+  },{source,make,min,max})
   await page.waitForTimeout(900)
   return rows
 }
@@ -68,10 +71,15 @@ async function marketplace(dealers){
       rows.push(...hits)
       searched.push(make)
     }
+    // Include unclassified makes and offers crowded out by the broad statewide query.
+    for(const [min,max] of [[3000,9999],[10000,14999],[15000,19999]]){
+      const more=await search(page,'facebook','',min,max)
+      rows.push(...more)
+    }
     const items=matches(rows)
     if(!items.length || !searched.includes('Lexus') || !searched.includes('Subaru'))
       throw Error('Marketplace results incomplete')
-    const feed={checked:new Date().toISOString(),scanned:rows.length,searched,missing,items}
+    const feed={checked:new Date().toISOString(),scanned:new Set(rows.map(r=>r.url)).size,searched,missing,items}
     const byAge=channels.slice().sort(([a],[b])=>(dealers[a]?.attempt||'').localeCompare(dealers[b]?.attempt||''))
     const limit=!process.argv.includes('--all') && channels.some(([name])=>dealers[name])?2:channels.length
     for(const [name,source] of byAge.slice(0,limit)){
@@ -104,7 +112,9 @@ async function refresh(){
     error='Marketplace refresh failed. Showing the previous results.'
     console.error(error,e.message)
   }
-  dealers=await updateDealers(dealers,old && !process.argv.includes('--all')?3:searches.length)
+  const full=!old||process.argv.includes('--all')
+  await updateLocal(dealers,full)
+  dealers=await updateDealers(dealers,full?searches.length:6)
   await save(files.dealers,dealers)
   const state=advance(old,feed,dealers)
   state.error=error

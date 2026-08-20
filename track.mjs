@@ -92,6 +92,8 @@ export function view(state,reviewed){
   }
   for(const offers of vehicles.values()){
     if(offers.length<2)continue
+    const direct=offers.find(r=>r.direct&&!r.inactive)
+    const report=offers.find(r=>r.carfax&&!r.inactive)
     const evidence=offers.filter(r=>r.accidents>0||r.damage||r.group==='avoid'||r.sold)
     for(const row of offers){
       const others=offers.filter(r=>r!==row)
@@ -101,6 +103,8 @@ export function view(state,reviewed){
         row.group='avoid'
         row.note='Same VIN on '+risk.source+': '+(risk.accidents>0?risk.accidents+' reported accident(s).':'History or availability warning.')+' '+row.note
       }
+      if(direct&&row!==direct)row.dealerUrl=direct.url
+      if(report)row.carfax=report.carfax
       row.links={...row.links}
       for(const r of others.filter(r=>!r.inactive)){
         row.links['Same VIN · '+r.source+' $'+r.price]=r.url

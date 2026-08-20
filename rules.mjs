@@ -63,10 +63,11 @@ export function screen(item,now=Date.now(),center){
   if(!link || item.auction || (item.status && item.status!=='active') ||
      /branded|salvage|rebuilt|lemon|flood|junk|parts|reconstruct/i.test(item.titleStatus||'')) return null
   const {url,source}=link
-  const owner=source==='PrivateAuto'
+  const owner=source==='PrivateAuto'||item.owner===true||source==='Craigslist'&&url.includes('/cto/')
   const seen=Date.parse(item.seen)
   const age=(now-seen)/86400000
   if(!url || !japanese.test(item.name) || redFlag.test(item.name) ||
+     /\b(?:GSX-?R?\d*|Hayabusa|CBR\d*|Gold Wing|motorcycle|motorbike|ATV|Dirt Bike)\b/i.test(item.name) ||
      !Number.isFinite(age) || age>30 || age< -1 ||
      !(item.price>=3000 && item.price<20000 && item.miles>=1000 && item.miles<=150000) ||
      !Number.isFinite(item.lat) || !Number.isFinite(item.lon) ||
@@ -80,6 +81,7 @@ export function screen(item,now=Date.now(),center){
     source,owner,group:owner?'owners':'inbox',
     vin:/^[A-HJ-NPR-Z0-9]{17}$/.test(item.vin||'')?item.vin:undefined,
     city:item.city.replace(/,? GA$/i,''),miles:item.miles,price:item.price,
-    photo:item.photo,links:{Index:'https://carsearch.pro/?listing='+encodeURIComponent(item.id)},
+    ...Object.fromEntries(['engine','transmission','exterior','interior'].filter(key=>typeof item[key]==='string'&&item[key].length<100).map(key=>[key,item[key]])),
+    claimedClean:item.titleStatus==='clean',photo:item.photo,links:{Index:'https://carsearch.pro/?listing='+encodeURIComponent(item.id)},
     body,clean:false,headline:'Index match',note:(item.titleStatus==='clean'?'Index suggests a clean title. ':'')+'Confirm seller type, cash price, odometer, title, damage and service records in the original ad.'}
 }
