@@ -1,4 +1,6 @@
-import { ownerSearch } from './marketcheck.mjs'
+import { ownerBatch } from './marketcheck.mjs'
+import { parseAlerts,webhookAllowed } from './alerts.mjs'
+import { vehicleKey,titleRisk } from './ranking.mjs'
 import { files } from './paths.mjs'
 import { workerEnv } from './worker-env.mjs'
 import { listingDetails } from './listing.mjs'
@@ -20,6 +22,11 @@ const publicHost=new URL(origin).host
 const github=githubOAuth(origin,process.env.GITHUB_CLIENT_ID?.trim(),process.env.GITHUB_CLIENT_SECRET?.trim())
 const apiKey=process.env.MARKETCHECK_API_KEY?.trim()
 const refreshEnv=workerEnv(process.env,['CAR_FINDER_CENTER','CAR_FINDER_DATA_DIR'])
+const alertToken=process.env.CAR_FINDER_ALERT_TOKEN?.trim()
+const monthlyLimit=Number(process.env.MARKETCHECK_MONTHLY_LIMIT||500)
+if(!Number.isSafeInteger(monthlyLimit)||monthlyLimit<0)throw Error('Invalid MARKETCHECK_MONTHLY_LIMIT')
+const month=()=>new Date().toISOString().slice(0,7)
+const usage=()=>({used:accounts.usage(month()),limit:monthlyLimit})
 let nextLookup=0
 const hour=3600000
 let lastAttempt=0, busy=false, failed=false
@@ -76,6 +83,14 @@ const server=createServer(async (req,res)=>{
       res.writeHead(200,{'Content-Type':type,'Cache-Control':'public, max-age=0, must-revalidate','X-Content-Type-Options':'nosniff'})
       return res.end(data)
     }
+    if(path==='/hooks/alerts'&&req.method==='POST'){
+      if(!webhookAllowed(alertToken,req.headers.authorization))return send(403,{})
+      let message
+      try{message=await readJSON(req)}catch{return send(400,{})}
+      const rows=parseAlerts(message)
+      if(rows.length)accounts.importAlerts(rows)
+      return send(200,{received:rows.length,complete:rows.filter(r=>r.complete).length})
+    }
     if(path.startsWith('/auth/'))return await auth.handle(req,res,send)
     const user=auth.current(req)
     const redirect=to=>{res.setHeader('Location',to);send(303,{})}
@@ -87,6 +102,19 @@ const server=createServer(async (req,res)=>{
     if(!user){
       if(dashboard&&req.method==='GET')return redirect('/?login=required')
       return send(401,{error:'Sign in required'})
+    }
+    if(req.method==='GET'&&path==='/shared')return send(200,{...accounts.shared(),version:accounts.sharedVersion()})
+    if(path==='/checks'&&req.method==='POST'){
+      if(req.headers.origin!==origin||req.headers['x-car-finder']!=='checks')return send(403,{})
+      let update
+      try{update=await readJSON(req)}catch{return send(400,{})}
+      const {url,service,minor,clean,flagged,version}=update
+      if(typeof url!=='string'||![service,minor,clean,flagged].every(v=>typeof v==='boolean')||!Number.isSafeInteger(version))return send(400,{})
+      const row=(await snapshot()).rows.find(r=>r.url===url)||accounts.shared().alerts.find(r=>r.complete&&r.url===url)
+      if(!row||row.inactive||row.sold||vehicleKey(row)!==update.key)return send(404,{})
+      if(minor&&(row.accidents!==1||row.serious)||((clean||minor)&&(row.group==='avoid'||titleRisk(row))))return send(400,{})
+      if(!accounts.review(update.key,{service,minor,clean,flagged},version))return send(409,{})
+      return send(200,{...accounts.shared(),version:accounts.sharedVersion()})
     }
     if(path==='/listing'&&req.method==='POST'){
       if(req.headers.origin!==origin||req.headers['x-car-finder']!=='listing')return send(403,{})
@@ -103,8 +131,10 @@ const server=createServer(async (req,res)=>{
         if(!apiKey)return send(503,{error:'Set MARKETCHECK_API_KEY on the server to enable private searches.'})
         if(Date.now()<nextLookup)return send(429,{error:'Please wait a minute before another private search.'})
         nextLookup=Date.now()+60000
-        try{return send(200,{rows:await ownerSearch(apiKey)})}
-        catch{return send(502,{error:'MarketCheck could not return listings. Check your plan, key and quota.'})}
+        try{
+          const result=await ownerBatch(apiKey,()=>accounts.reserve(month(),monthlyLimit))
+          return send(result.pages?200:429,{...result,usage:usage(),error:result.pages?undefined:result.notice})
+        }catch{return send(502,{usage:usage(),error:'MarketCheck could not return listings. Check your plan, key and quota.'})}
       }
       return send(200,{started:check()})
     }
@@ -119,7 +149,7 @@ const server=createServer(async (req,res)=>{
     if(req.url==='/data')return send(200,await snapshot())
     if(req.url==='/status'){
       const state=await readOr(files.tracking,{})
-      return send(200,{busy,failed,ownerSearch:!!apiKey,account:user.id,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
+      return send(200,{busy,failed,ownerSearch:!!apiKey,usage:usage(),shared:accounts.sharedVersion(),alertsEnabled:alertToken?.length>=32,account:user.id,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
     }
     send(404,{})
   }catch{console.error('Request failed');send(503,{error:'Unable to complete this request.'})}

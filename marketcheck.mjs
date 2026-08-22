@@ -49,11 +49,38 @@ export function parseOwners(payload,key){
 }
 
 // MarketCheck results live only for this request. Never log the API URL.
-export async function ownerSearch(key,request=fetch){
+async function ownerPage(key,start,request){
   const url=new URL('https://api.marketcheck.com/v2/search/car/fsbo/active')
   url.search=new URLSearchParams({api_key:key,make:makes,price_range:'3000-19999',
-    miles_range:'1000-150000',rows:'50',...searchArea(center)})
+    miles_range:'1000-150000',rows:'50',start:String(start),...searchArea(center)})
   const response=await request(url,{signal:AbortSignal.timeout(18000),redirect:'error',headers:{Accept:'application/json'}})
   if(!response.ok)throw Error('Source unavailable')
-  return parseOwners(await response.json(),key)
+  const payload=await response.json()
+  return {rows:parseOwners(payload,key),total:Number(payload.num_found),size:payload.listings.length}
+}
+
+export async function ownerBatch(key,reserve,request=fetch){
+  const unique=new Map()
+  let pages=0,notice=''
+  for(let start=0;start<150;start+=50){
+    if(!reserve()){notice='Monthly app limit reached.';break}
+    let page
+    try{page=await ownerPage(key,start,request)}
+    catch(error){
+      if(!pages)throw error
+      notice='A later page was unavailable. Showing the results received.'
+      break
+    }
+    pages++
+    for(const ad of page.rows){
+      const id=ad.vin||ad.url
+      if(!unique.has(id)||unique.get(id).price>ad.price)unique.set(id,ad)
+    }
+    if(page.size<50||!(start+50<page.total))break
+  }
+  return {rows:[...unique.values()],pages,notice}
+}
+
+export async function ownerSearch(key,request=fetch){
+  return (await ownerPage(key,0,request)).rows
 }

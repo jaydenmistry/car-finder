@@ -34,11 +34,21 @@ export function openAccounts(ownerID){
       created INTEGER NOT NULL, expires INTEGER NOT NULL, origin TEXT NOT NULL,
       credential TEXT REFERENCES credentials(id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS reviews(
+      vehicle TEXT PRIMARY KEY, facts TEXT NOT NULL, updated INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS alerts(
+      url TEXT PRIMARY KEY, listing TEXT NOT NULL, received INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS api_usage(
+      month TEXT PRIMARY KEY, calls INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS setup(
       account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
       hash TEXT NOT NULL, expires INTEGER NOT NULL, origin TEXT NOT NULL
     );
   `)
+  let version=nonce()
   const run=(sql,...args)=>db.prepare(sql).run(...args)
   const one=(sql,...args)=>db.prepare(sql).get(...args)
   const all=(sql,...args)=>db.prepare(sql).all(...args)
@@ -67,6 +77,40 @@ export function openAccounts(ownerID){
     'SELECT account FROM setup WHERE hash=? AND expires>? AND origin=?',hash,Date.now(),origin)?.account
   return {
     owner,session,keys,setupAccount,
+    // Updates from the single server are visible to all active sessions on their next poll.
+    sharedVersion:()=>version+Math.floor(Date.now()/3600000),
+    shared(){
+      if(run('DELETE FROM alerts WHERE received<?',Date.now()-30*86400000).changes)version=nonce()
+      return {
+        checks:Object.fromEntries(all('SELECT * FROM reviews').map(r=>[r.vehicle,{...JSON.parse(r.facts),updated:r.updated}])),
+        alerts:all('SELECT listing FROM alerts ORDER BY received DESC').map(r=>JSON.parse(r.listing))
+      }
+    },
+    review(key,facts,expected){
+      return transaction(()=>{
+        const prior=one('SELECT updated FROM reviews WHERE vehicle=?',key)
+        if((prior?.updated||0)!==expected)return false
+        run('INSERT OR REPLACE INTO reviews VALUES (?,?,?)',key,JSON.stringify(facts),Math.max(Date.now(),expected+1))
+        version=nonce()
+        return true
+      })
+    },
+    importAlerts(rows){
+      version=nonce()
+      transaction(()=>{
+        for(const r of rows){
+          const previous=one('SELECT listing FROM alerts WHERE url=?',r.url)
+          if(!r.complete&&previous&&JSON.parse(previous.listing).complete)continue
+          run('INSERT OR REPLACE INTO alerts VALUES (?,?,?)',r.url,JSON.stringify(r),Date.now())
+        }
+        run('DELETE FROM alerts WHERE url IN (SELECT url FROM alerts ORDER BY received DESC LIMIT -1 OFFSET 500)')
+      })
+    },
+    usage(month){return one('SELECT calls FROM api_usage WHERE month=?',month)?.calls||0},
+    reserve(month,limit){
+      if(limit<1)return false
+      return !!run('INSERT INTO api_usage VALUES (?,1) ON CONFLICT(month) DO UPDATE SET calls=calls+1 WHERE calls<?',month,limit).changes
+    },
     close:()=>db.close(),
     invite(github,login){
       return run('INSERT OR IGNORE INTO accounts(id,github,login) VALUES(?,?,?)',nonce(),github,login).changes

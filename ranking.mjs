@@ -6,7 +6,7 @@ const lexus=r=>/\blexus\b/i.test(r.name)
 export const vehicleKey=r=>/^[A-HJ-NPR-Z0-9]{17}$/.test(r.vin||'')?'vin:'+r.vin:'ad:'+r.url
 export const titleRisk=r=>!!r.titleWarnings?.length||/salvage|rebuilt|flood|lemon|branded|reconstruct|junk|no title/i.test(r.titleStatus||'')
 export const minorRepair=r=>r.accidents===1&&r.checks?.minor===true&&!r.serious&&!titleRisk(r)
-export const needsReview=r=>!!(r.damage||r.accidents>0)&&!minorRepair(r)
+export const needsReview=r=>!!r.checks?.flagged||!!(r.damage||r.accidents>0)&&!minorRepair(r)
 
 function trimPoints(r){
   const text=r.name+' '+(r.trim||'')
@@ -104,7 +104,8 @@ export function rank(r){
     ['History & records',history,10],['Affordability',clamp((20000-r.price+adjustment)/1250,8),8],
     ['Model year',clamp((modelYear(r)-2010)/2,6),6],['Body style',r.body==='Sedan'?3:0,3]
   ].map(([key,points,max])=>[key,tenth(points),max])
-  if(documented)parts.push(['Documented minor accident',-4])
+  if(r.checks?.flagged)parts.push(['Flagged by reviewer',-10])
+  else if(documented)parts.push(['Documented minor accident',-4])
   else if(needsReview(r))parts.push(['Unresolved history',-10])
   if(r.modified)parts.push(['Modifications',-8])
   if(modelYear(r)&&modelYear(r)<2015&&r.miles<15000)parts.push(['Check odometer',-20])
