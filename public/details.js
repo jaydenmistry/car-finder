@@ -52,12 +52,14 @@ function notes(r){
  const warnings=[...(r.warnings||[])]
  if(r.sold)warnings.push('Reported sold. This listing is archived.')
  else if(r.inactive)warnings.push('Missing from recent scans. Check availability.')
- if(r.damage)warnings.push('Damage reported. Ask for repair documentation.')
- if(r.accidents>0)warnings.push(num(r.accidents)+(r.accidents===1?' reported accident':' reported accidents'))
+ if(r.checks?.flagged)warnings.push('A reviewer placed this car on hold.')
+ if(minorRepair(r)&&!r.checks?.flagged)warnings.push('One minor accident · Repair receipts checked · −4 points')
+ else if(r.damage)warnings.push('Damage reported. Ask for repair documentation.')
+ if(r.accidents>0&&!minorRepair(r))warnings.push(num(r.accidents)+(r.accidents===1?' reported accident':' reported accidents'))
  if(r.modified)warnings.push('Modifications reported. Ask what changed and who did the work.')
  if(r.owner&&!r.verified)warnings.push('Confirm that the seller owns the car and the VIN matches a clean title.')
  else if(!r.clean)warnings.push('Request a copy of the title and confirm the VIN.')
- if(r.miles>=100000)warnings.push('Over 100k miles. Request service invoices.')
+ if(r.miles>=100000&&!r.checks?.service)warnings.push('Over 100k miles. Request service invoices.')
  return (warnings.length?'<div class="cautions">'+warnings.map(w=>'<p>'+icon('alert')+esc(w)+'</p>').join('')+'</div>':'')+
    (r.group==='avoid'&&r.headline?'<p class="warn">'+esc(r.headline)+'</p>':'')+
    (r.note?'<p>'+esc(r.note)+'</p>':'')
@@ -74,7 +76,6 @@ function renderSpecs(loading=false,miss=false){
  const usable=!transient&&active(r)&&r.group!=='avoid'&&!r.titleWarnings?.length
  const details=Object.entries(r.links||{}).map(([label,href])=>anchor(href,label+' ↗')).join('')
  const extra=r.features?.length?'<div class="features">'+r.features.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':''
- const points=reasons(original)
  const hint=r.localRef?'Local comparison':r.manual?'Your reference':'KBB private-party guide'
  const benchmark=r.localRef||r.guide
  const risks=isRisk(r)
@@ -91,8 +92,9 @@ function renderSpecs(loading=false,miss=false){
    '<section><h3>History &amp; condition</h3>'+notes(r)+
    (r.reportDate?'<p class="sub">Report dated '+date(r.reportDate)+'</p>':'')+
    (r.seen?'<p class="sub">Listed or first indexed '+date(r.seen)+'</p>':'')+
-   (r.owner&&usable?'<button data-verify>'+(r.verified?'Undo title check':'Confirm clean title')+'</button>':'')+
-   (usable&&(!r.owner&&r.group!=='dealer'||owners.includes(r.url))?'<button data-owner>'+(owners.includes(r.url)?'Undo owner':'Mark as owner listing')+'</button>':'')+
+   historyTools(r)+
+   (r.owner&&usable&&!r.checks?.clean?'<button data-verify>'+(r.verified?'Undo title check':'Confirm clean title')+'</button>':'')+
+   (usable&&!r.direct&&(!r.owner&&r.group!=='dealer'||owners.includes(r.url))?'<button data-owner>'+(owners.includes(r.url)?'Undo owner':'Mark as owner listing')+'</button>':'')+
    '</section>'+
    (specs.length||extra?'<section><h3>Specs &amp; equipment</h3><dl>'+specs.map(pair=>field(...pair)).join('')+'</dl>'+extra+'</section>':'')+
    (r.description?'<section><h3>Seller description</h3><p class="description">'+esc(r.description)+'</p></section>':'')+
@@ -101,13 +103,12 @@ function renderSpecs(loading=false,miss=false){
      (r.guide&&!r.localRef&&!r.manual?'<p class="sub">National estimate for typical mileage in good condition. Verify current local values.</p>':'')+
      (r.previous?'<p>Prior index price · '+money(r.previous)+'</p>':'')+
      (r.reviewPrice&&r.reviewPrice!==r.price?'<p>Price at review · '+money(r.reviewPrice)+'</p>':'')+'</section>'+
-   '<section><h3>Match factors <span>'+priority(original)+' pts</span></h3><p class="sub">Based on the last scan and your preferences. Higher scores indicate a closer match.</p>'+
-   '<ul class="points">'+points.map(([label,n])=>'<li>'+esc(label)+'<b class="'+(n>0?'good':'warn')+'">'+(n>0?'+':'')+n+'</b></li>').join('')+'</ul></section>')+
+   rankPanel(original))+
    (details?'<section class="references"><h3>Sources &amp; other offers</h3>'+details+'</section>':'')+
    (r.manual?'<button class="danger" data-delete>Remove my ad</button>':'')
  $('detailActions').innerHTML=(transient?'':pinButton(r,detailIndex))+
    (usable?'<button data-draft>Seller questions</button>':'')+
-   anchor(r.url,'Open '+source+' ↗','primary button')
+   anchor(r.url,(r.direct?'Open dealer':'Open '+source)+' ↗','primary button')
 }
 function showCar(index){
  const version=++detailVersion
@@ -190,7 +191,10 @@ function draftMessage(r){
 drawer.onclick=e=>{
  if(e.target===drawer&&e.clientX<drawer.getBoundingClientRect().left){closeListing();return}
  const b=e.target.closest('button')
- if(!b||!detail||transient)return
+ if(!b||!detail)return
+ if(b.hasAttribute('data-report'))return readReport(detail)
+ if(transient)return
+ if(b.hasAttribute('data-checks'))return editRecords(detailRows[detailIndex],detail)
  const r=detail,u=r.url
  if(b.hasAttribute('data-draft'))return draftMessage(r)
  if(b.hasAttribute('data-pin')){

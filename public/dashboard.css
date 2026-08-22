@@ -402,3 +402,40 @@ dd{font-weight:560;line-height:1.32}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{header,.hero,.views,.toolbar,.pin,footer,#ownersPanel{display:none}article{break-inside:avoid}}
+
+/* Match and evidence */
+.matchRow,.scoreLine,.reportLinks,#records label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.matchRow{font-size:12px;color:#c7d0da;margin:0 0 14px}
+.matchRow b{font-size:14px;font-weight:610;color:var(--mint)}
+.matchRow small{font-size:11px;color:#a2c2ba;font-weight:500}
+.matchRow span:last-child,.scoreLine span{margin-left:auto;color:var(--muted)}
+.list .matchRow{margin:0;display:grid;gap:2px}
+.list .matchRow span:last-child{margin-left:0}
+.list .ask{width:16%}
+.list .foot{width:18%}
+#queues{max-height:min(470px,68dvh);overflow:auto}
+.reportLinks{margin-block:13px 5px}
+.reportLinks .button{color:var(--mint);font-size:13px;padding:9px 12px}
+.rankPanel details{color:var(--muted);font-size:14px}
+.rankPanel summary{color:var(--mint);font-weight:550;margin-top:12px}
+.scoreLine{font-size:14px}
+#content #records label{display:flex;font-size:15px;flex-wrap:nowrap;cursor:pointer;margin-top:10px}
+#content #records input{width:18px;height:18px;min-height:0;flex:none;accent-color:var(--mint);margin:4px}
+#records label:has(:disabled){opacity:.55}
+#findings:not(:empty){margin-top:16px;border-top:1px solid var(--line)}
+@media(max-width:1170px){
+ .grid .matchRow{font-size:11px;gap:5px}
+ .list .foot{display:none}
+ .list .ask{width:22%}
+}
+@media(max-width:800px){
+ .list .matchRow span{display:none}
+ .list .ask{width:25%}
+}
+@media(max-width:700px){
+ .list .matchRow{display:flex;margin-top:4px}
+ .list .matchRow span:first-of-type{display:inline}
+ .list .matchRow b{font-size:12px}
+ .list .ask{width:auto}
+ .grid .matchRow{font-size:12px}
+}

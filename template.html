@@ -43,17 +43,18 @@
   <label class="find"><i data-icon="search"></i><input id="term" aria-label="Search listings" type="search" placeholder="Search make, model or city"></label>
   <div id="quickFilters"><label><span class="sr">Asking price</span><select id="price"><option value="19999">Under $20,000</option><option value="15000">$15,000 or less</option><option value="12000">$12,000 or less</option><option value="10000">$10,000 or less</option></select><i data-icon="down"></i></label><label><span class="sr">Mileage</span><select id="miles"><option value="150000">Up to 150k</option><option value="125000">Up to 125k</option><option value="100000">Up to 100k</option><option value="75000">Up to 75k</option></select><i data-icon="down"></i></label><label><span class="sr">Distance</span><select id="range"><option value="60">Within 60 mi</option><option value="45">Within 45 mi</option><option value="30">Within 30 mi</option><option value="20">Within 20 mi</option><option value="15">Within 15 mi</option><option value="10">Within 10 mi</option></select><i data-icon="down"></i></label></div>
   <button id="filters" aria-expanded="false" aria-controls="extra"><i data-icon="sliders"></i>Filters<span id="filterCount"></span></button>
-  <div class="sort"><i data-icon="sort"></i><label><span class="sr">Sort by</span><select id="sort"><option value="default">Recommended</option><option value="price">Lowest price</option><option value="miles">Lowest mileage</option><option value="distance">Closest</option><option value="seen">Newest indexed</option><option value="cuts">Largest cut</option><option value="guide">KBB price gap</option></select><i data-icon="down"></i></label></div>
+  <div class="sort"><i data-icon="sort"></i><label><span class="sr">Sort by</span><select id="sort"><option value="default">Recommended</option><option value="price">Lowest price</option><option value="miles">Lowest mileage</option><option value="distance">Closest</option><option value="seen">Newest indexed</option><option value="cuts">Largest cut</option><option value="value">Market value</option><option value="guide">KBB price gap</option></select><i data-icon="down"></i></label></div>
   <div class="switch" aria-label="View options"><button id="gridMode" title="Photo cards" aria-label="Photo cards" aria-pressed="true"><i data-icon="grid"></i></button><button id="listMode" title="Compact list" aria-label="Compact list" aria-pressed="false"><i data-icon="list"></i></button></div>
   <div id="extra" hidden><label><span class="sr">Source</span><select id="site"><option value="">All sites</option></select><i data-icon="down"></i></label><label><span class="sr">History</span><select id="history"><option value="">All reports</option><option value="clean">Clean title</option><option value="clear">No reports of damage</option></select><i data-icon="down"></i></label><label><span class="sr">Body</span><select id="style"><option value="">Any style</option><option>Sedan</option><option value="other">Other styles</option></select><i data-icon="down"></i></label><button data-reset>Reset filters</button></div>
 </div>
-<div id="ownersPanel" hidden><div class="actions"><button id="ownerSearch">Owner search links ↗</button><button id="pasteAlert">Paste alert</button><button id="marketcheck" class="primary">Check MarketCheck</button></div><p id="ownerHint" class="sub"></p></div>
+<div id="ownersPanel" hidden><div class="actions"><button id="incoming">Email alerts</button><button id="ownerSearch">Owner search links ↗</button><button id="pasteAlert">Paste alert</button><button id="marketcheck" class="primary">Check MarketCheck</button></div><p id="ownerHint" class="sub"></p></div>
 <div class="resultsHead"><h2 id="results" aria-live="polite"></h2><button id="about" aria-label="About these results" title="About these results"><i data-icon="info"></i></button><span class="sub" id="context"></span><button id="clear" hidden data-reset>Clear filters</button></div>
 <div id="compare"></div><section id="grid" aria-label="Results"></section>
 </main>
 <footer class="wrap"><p>Distances are approximate straight-line miles from your search center to city centers or ad map pins. Verify pickup location, availability, VIN, title, service invoices and cash price before traveling. Arrange an independent inspection.</p>
 <details><summary>Sources, ranking and refresh</summary>
-<p>Preference order favors newer, lower-mileage cars, higher trims, performance, Lexus and the Accord Touring 2.0T. Mileage can outweigh an $18,000 versus $14,000 asking price. The shortlist requires a reported clean title, a sedan, a trim or performance match, and no known damage or risk flag. Confirm service history, especially over 100k miles. All title claims come from sellers or listing summaries. No title or maintenance history has been independently certified. Clean titles can still have accident history.</p>
+<p>Best matches need a clean title report or shared confirmation, at least 60 points, and a performance or trim match. Unresolved accidents, modifications, competing history warnings and high source prices stay out. One documented minor accident with checked repair receipts can qualify with a four-point penalty. Title and service checks depend on the people reviewing them.</p>
+<p>The score gives 32 points to market value, 15 to performance, 14 to mileage, 12 to trim, 10 to records, 8 to affordability, 6 to model year and 3 to sedan body style. The $2,000 Lexus preference applies only to affordability. A local median requires at least three other VINs within two model years and 25,000 miles, with similar trim, body type, seller type and history. Always verify the VIN, title, equipment, service invoices and fees.</p>
 <p>KBB comparisons use late December 2026 US national private-party values for good condition and typical mileage. Most tables ran through Dec 27, with the 2020 Q50 through Dec 28. The 2020 Q50 badge compares the local dealer ad for VIN JN1EV7AP8LM200538. These are general benchmarks. They do not adjust for the individual car’s mileage, options, damage, modifications or seller fees. WRX uses the base sedan and IS 350 uses the general sedan table.</p>
 <p>Facebook access is indirect via <a href="https://carsearch.pro/">CarSearch.Pro</a> and <a href="https://hypercars.io/">Hypercars</a>. These indexes favor enthusiast models and can retain sold ads. Similar entries sometimes have different Facebook links. Confirm they refer to the same VIN. Reviewed notes are from Dec 28, 2026. Prices update when the same URL is tracked. Before the first scan, Best matches uses reviewed listings. An index date can be later than the posting date.</p>
 <p id="coverage"></p><p id="pages"></p><p>Run <code>npm run refresh</code> in the project to update index matches after setup. Unreviewed matches prioritize performance and trim keywords, sedan body, budget, mileage and proximity. Body type may be inferred. Fuel economy, records and title are unknown for these matches. Saved ads stay in this browser when storage is available.</p></details>
@@ -84,6 +85,7 @@ const anchor=(url,label,cls='')=>/^https:\/\//.test(url)?'<a class="'+cls+'" hre
 
 /*LISTINGS*/
 const stamp=s=>s?new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'never'
+let shared={checks:{},alerts:[]},apiUsage=null,alertsEnabled=false
 let layout='grid',tab='best', saved=[], custom=[], owners=[], confirmed=[], storage=true, shown=[], hasApi=false
 const storageKey=profile?'carfinder-v2-'+profile.id:'carfinder-v1'
 try{
@@ -104,12 +106,21 @@ try{
 function persist(){
  try{localStorage.setItem(storageKey,JSON.stringify({saved,custom,owners,confirmed,layout}))}catch{storage=false}
 }
-const all=()=>[...data.rows,...custom.filter(c=>!data.rows.some(x=>x.url===c.url))].map(r=>{
- if(r.inactive||r.group==='avoid'||(!r.owner&&!owners.includes(r.url)))return r
- const verified=confirmed.includes(r.url)
- return {...r,owner:true,claimedClean:r.claimedClean||r.clean,clean:verified,verified,
-   headline:verified?'Title checked by you':'By owner · Verify title',group:verified?'verified':'owners'}
-})
+function all(){
+ const combined=new Map()
+ for(const r of [...data.rows,...shared.alerts.filter(x=>x.complete),...custom]){
+   if(combined.has(r.url))continue
+   const row=applyChecks(r,shared.checks[vehicleKey(r)])
+   if(row.inactive||row.group==='avoid'||(!row.owner&&!owners.includes(row.url))){
+     combined.set(row.url,row)
+     continue
+   }
+   const verified=!!row.verified||confirmed.includes(row.url)
+   combined.set(row.url,{...row,owner:true,claimedClean:row.claimedClean||row.clean,clean:verified,verified,
+     headline:verified?'Title checked':'By owner · Verify title',group:verified?'verified':'owners'})
+ }
+ return compareAsks([...combined.values()])
+}
 function sourceOptions(){
  const site=$('site'),current=site.value
  site.innerHTML='<option value="">All sites</option>'
@@ -120,7 +131,7 @@ function coverage(){
  sourceOptions()
  const failures=data.pages.filter(p=>p.error).map(p=>p.key)
  $('updates').textContent=[data.error,failures.length?'Source check failed for '+failures.join(', ')+'. Prior results retained.':''].filter(Boolean).join(' ')
- $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. Additional sites rotate through the index. TrueCar searches rotate by model. Each check reads one batch per search. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 60 miles. Source checks can miss cars.'
+ $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. Additional sites rotate through the index. TrueCar searches rotate by model. TrueCar covers up to three pages per search. Direct dealers rotate hourly. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 60 miles. Source checks can miss cars.'
  $('pages').textContent=data.pages.map(p=>p.key+' · '+stamp(p.checked)+' ET · '+(p.count??0)+' hits').join('   /   ')
 }
 const live=!!profile
@@ -138,7 +149,15 @@ async function poll(){
    const status=await response.json()
    if(status.account!==profile.id)return location.replace('/')
    hasApi=status.ownerSearch
+   apiUsage=status.usage
+   alertsEnabled=status.alertsEnabled
    ownerHint()
+   if(status.shared!==shared.version){
+     const response=await privateFetch('/shared',{cache:'no-store'})
+     if(!response.ok)throw Error()
+     shared=await response.json()
+     coverage();draw()
+   }
    if(status.updated!==data.updated){
      const updated=await privateFetch('/data',{cache:'no-store'})
      if(!updated.ok)throw Error()
@@ -169,7 +188,9 @@ coverage()
 
 /*DETAILS*/
 function ownerHint(){
- $('ownerHint').textContent=hasApi?'MarketCheck loads a live page on demand. Close the dialog to discard the results.':'For live MarketCheck results, configure the server key. Owner search links and manual entries work without it.'
+ $('ownerHint').textContent=hasApi?'MarketCheck loads up to three pages on demand. Close the dialog to discard the results.'+
+   (apiUsage?' App requests this month · '+apiUsage.used+' / '+apiUsage.limit:''):'For live MarketCheck results, configure the server key. Owner search links and manual entries work without it.'
+ $('incoming').hidden=!live
 }
 function modal(title,content){
  $('heading').textContent=title;$('content').innerHTML=content;$('modal').scrollTop=0;if(!$('modal').open)$('modal').showModal()
@@ -199,10 +220,11 @@ $('marketcheck').onclick=async()=>{
  try{
    const res=await privateFetch('/owners',{method:'POST',headers:{'X-Car-Finder':'refresh'}})
    const result=await res.json()
+   if(result.usage){apiUsage=result.usage;ownerHint()}
    if(!panel.isConnected)return
    if(!res.ok){panel.textContent=result.error||'Search unavailable';return}
-   panel.textContent=result.rows.length+' matches on this page. Verify the title before comparing. These checks last until you close this window.'
-   const results=result.rows.map(r=>({...r,source:'MarketCheck',owner:true}))
+   panel.textContent=result.rows.length+' matches · '+(result.pages||1)+' page(s). '+(result.notice||'')+' Title checks last until this window closes.'
+   const results=sortMatches(result.rows.map(r=>({...r,source:'MarketCheck',owner:true})))
    for(const [index,row] of results.entries()){
      const div=document.createElement('div')
      div.className='owner-result'
@@ -217,6 +239,24 @@ $('marketcheck').onclick=async()=>{
      $('content').append(div)
    }
  }catch{panel.textContent='Could not reach the owner service.'}
+}
+$('incoming').onclick=()=>{
+ const rows=shared.alerts
+ modal('Email alerts','<p>'+(alertsEnabled?'Forwarding enabled. Complete alerts appear under Owners or Unreviewed. Fill in missing details below to add an ad in this browser.':'Automatic imports are off. Set the alert token and connect a forwarding service in Dokploy. You can also use Paste alert.')+'</p>')
+ for(const r of rows){
+   const div=document.createElement('div')
+   div.className='owner-result'
+   div.innerHTML=anchor(r.url,(r.name||r.source)+' ↗')+' <button>'+(r.complete?'View listing':'Fill details')+'</button>'
+   div.querySelector('button').onclick=()=>{
+     const row=all().find(x=>x.url===r.url)
+     if(row){$('modal').close();openListing([row],0);return}
+     addListing(r.url)
+     const form=$('manual').elements
+     for(const [field,value] of Object.entries({car:r.name,town:r.city,odo:r.miles,cash:r.price,dist:r.distance}))if(value!=null)form[field].value=value
+     if(r.owner)form.seller.value='owner'
+   }
+   $('content').append(div)
+ }
 }
 $('pasteAlert').onclick=()=>{
  modal('Paste a saved-search alert','<p>Paste the email or a list of ad links. Only direct listing links are recognized. The text stays in this window. Only the ad you add is saved in this browser.</p><textarea id="alertText" aria-label="Alert text" maxlength="80000" placeholder="Paste text with listing links"></textarea><div id="adLinks"></div>')

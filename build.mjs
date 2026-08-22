@@ -27,14 +27,14 @@ export async function snapshot(){
 export async function build(){
   await prepareData()
   const payload=JSON.stringify(await snapshot()).replaceAll('<','\\u003c')
-  const logic=[await text('ranking.mjs'),await text('rules.mjs')].join('\n').replace(/^export \{.*$/gm,'').replace(/^export /gm,'')
+  const logic=[await text('ranking.mjs'),await text('rules.mjs'),await text('reports.mjs')].join('\n').replace(/^export \{.*$/gm,'').replace(/^export /gm,'')
   // Keep the local snapshot portable, including its typefaces and artwork.
   const asset=async(file,type)=>'data:'+type+';base64,'+(await readFile('public/'+file)).toString('base64')
   const css=(await text('public/dashboard.css'))
     .replace('__NORMAL__',await asset('inter-tight-latin-wght-normal.woff2','font/woff2'))
     .replace('__ITALIC__',await asset('inter-tight-latin-wght-italic.woff2','font/woff2'))
     .replace('__HERO__',await asset('lexus.webp','image/webp'))
-  const listingUI=await text('public/listings.js'),details=await text('public/details.js')
+  const listingUI=await text('public/listings.js'),details=await text('public/evidence.js')+'\n'+await text('public/details.js')
   const html=(await text('template.html')).replaceAll('__LOGO__',await asset('mark.svg','image/svg+xml'))
     .replace('/*DASHBOARD_CSS*/',()=>css).replace('/*RULES*/',()=>logic)
     .replace('/*LISTINGS*/',()=>listingUI).replace('/*DETAILS*/',()=>details)
