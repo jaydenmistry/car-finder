@@ -215,3 +215,46 @@ test('listing details require an authenticated dashboard request for an existing
   assert.equal((await call('/listing',{...headers,cookie},body)).code,404)
   assert.equal((await call('/listing',{...headers,cookie},[])).code,400)
 })
+
+test('forwarded alerts are private and shared reviews are versioned across accounts and restarts',async t=>{
+  const token='fixture'.repeat(6)
+  const {app,call,auth,github}=await fixture(t,{CAR_FINDER_ALERT_TOKEN:token})
+  const url='https://atlanta.craigslist.org/atl/cto/d/example/1234567890.html'
+  const vin='JTJ12345678900001'
+  const ad={url:url+'?tracking=secret',name:'2017 Lexus IS 300',vin,price:11000,miles:94000,city:'Atlanta',phone:'never retain'}
+  const data={listings:[ad],text:'Private forwarded note'}
+  const hooks='/hooks/alerts',headers={authorization:'Bearer '+token}
+  assert.equal((await call(hooks,{},data)).code,403)
+  assert.equal((await call(hooks,{authorization:headers.authorization+'a'},data)).code,403)
+  assert.equal((await call('/shared')).code,401)
+  const imported=await call(hooks,headers,data)
+  assert.deepEqual(JSON.parse(imported.body),{received:1,complete:1})
+  await call(hooks,headers,{text:url})
+  const cookie=(await github('owner')).cookie
+  const shared=async()=>JSON.parse((await call('/shared',{cookie})).body)
+  const before=await shared()
+  assert.equal(before.alerts.length,1)
+  assert.ok(before.alerts[0].complete&&before.alerts[0].owner)
+  assert.doesNotMatch(JSON.stringify(before),/Private forwarded|secret|never retain/)
+  assert.equal((await auth('invite',cookie,{login:'Guest'})).code,200)
+  const member=await github('member')
+  const postHeaders={cookie:member.cookie,origin,'x-car-finder':'checks'}
+  const key='vin:'+vin
+  const post={key,url,service:true,clean:true,minor:false,flagged:false,version:0}
+  assert.equal((await call('/checks',{...postHeaders,cookie:''},post)).code,401)
+  assert.equal((await call('/checks',{...postHeaders,origin:'https://other.example.org'},post)).code,403)
+  assert.equal((await call('/checks',postHeaders,{...post,key:'ad:'+url})).code,404)
+  assert.equal((await call('/checks',postHeaders,{...post,minor:true})).code,400)
+  assert.equal((await call('/checks',postHeaders,post)).code,200)
+  const current=await shared()
+  assert.notEqual(before.version,current.version)
+  assert.ok(current.checks[key].clean&&current.checks[key].service)
+  assert.equal((await call('/checks',{...postHeaders,cookie},post)).code,409)
+  assert.equal((await call('/checks',{...postHeaders,cookie},{...post,flagged:true,version:current.checks[key].updated})).code,200)
+  await app.restart()
+  assert.ok((await shared()).checks[key].flagged)
+  const db=new DatabaseSync(join(app.dir,'auth.sqlite'))
+  db.exec('UPDATE alerts SET received=0')
+  db.close()
+  assert.equal((await shared()).alerts.length,0)
+})
