@@ -35,7 +35,7 @@ function lead(fields,now){
   }
   if(japanese.test(name.split(' ')[1])&&/^(?:19|20)\d\d [\w .+-]{3,72}$/.test(name))result.name=name
   if(!result.city||!result.name||!price||!miles)return result
-  const vin=typeof fields.vin==='string'&&/^[A-HJ-NPR-Z0-9]{17}$/.test(fields.vin)?fields.vin:undefined
+  const vin=link.source==='CARFAX'?link.url.split('/').at(-1):typeof fields.vin==='string'&&/^[A-HJ-NPR-Z0-9]{17}$/.test(fields.vin)?fields.vin:undefined
   return {...result,complete:true,fromAlert:true,vin,group:owner?'owners':'inbox',clean:false,
     body:/\bsedan\b/i.test(name)?'Sedan':'Unknown',note:'Imported from a saved search. Verify the ad, seller and title.'}
 }

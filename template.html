@@ -205,8 +205,15 @@ $('search').onclick=()=>{
    ['Craigslist · Accord','https://atlanta.craigslist.org/search/cto?query=accord&min_price=3000&max_price=19999&max_auto_miles=150000'],
    ['Autotrader · By owner','https://www.autotrader.com/cars-for-sale/by-owner/atlanta-ga'],
    ['Cars.com · By owner','https://www.cars.com/shopping/atlanta-ga/for-sale-by-owner/'],
-   ['PrivateAuto','https://privateauto.com/buy/']]
- modal('Search by owner','<div class="actions">'+privateLinks.map(([name,url])=>anchor(url,name+' ↗','button')).join('')+'</div><p>'+anchor('https://www.craigslist.org/about/help/account/features/alerts','Set up Craigslist email alerts ↗')+' and paste an original ad link with Add listing. Check the location and radius on each site.</p><h3>Facebook Marketplace</h3><p>In Facebook, choose a search location and confirm the '+$('range').value+'-mile radius. Confirm the price limit as well. Facebook can reset your filters.</p><div id="searchLinks">'+terms.map(t=>anchor('https://www.facebook.com/marketplace/atlanta/search/?'+new URLSearchParams({query:t,maxPrice:$('price').value,radius:$('range').value,sortBy:'creation_time_descend'}),t+' ↗','button')).join('')+'</div>')
+   ['PrivateAuto','https://privateauto.com/buy/'],
+   ['OfferUp · Lexus','https://offerup.com/c/cars-and-trucks/lexus/in/atlanta-ga'],
+   ['ClubLexus','https://www.clublexus.com/forums/market/vehicles'],
+   ['MyG37','https://www.myg37.com/forums/private-classifieds-358/']]
+ const otherLinks=[
+   ['AutoTempest','https://www.autotempest.com/'],['CARFAX','https://www.carfax.com/cars-for-sale'],
+   ['CarMax · Lexus','https://www.carmax.com/cars/lexus?location=marietta+ga'],
+   ['Carvana · Lexus','https://www.carvana.com/cars/lexus']]
+ modal('Search by owner','<div class="actions">'+privateLinks.map(([name,url])=>anchor(url,name+' ↗','button')).join('')+'</div><p>'+anchor('https://www.craigslist.org/about/help/account/features/alerts','Set up Craigslist email alerts ↗')+' and paste an original ad link with Add listing. Check the location and radius on each site.</p><h3>More inventory</h3><div class="actions">'+otherLinks.map(([name,url])=>anchor(url,name+' ↗','button')).join('')+'</div><h3>Facebook Marketplace</h3><p>In Facebook, choose a search location and confirm the '+$('range').value+'-mile radius. Confirm the price limit as well. Facebook can reset your filters.</p><div id="searchLinks">'+terms.map(t=>anchor('https://www.facebook.com/marketplace/atlanta/search/?'+new URLSearchParams({query:t,maxPrice:$('price').value,radius:$('range').value,sortBy:'creation_time_descend'}),t+' ↗','button')).join('')+'</div>')
 }
 $('ownerSearch').onclick=$('search').onclick
 $('modal').addEventListener('close',()=>{$('content').replaceChildren()})
@@ -288,7 +295,7 @@ $('pasteAlert').onclick=()=>{
 }
 $('add').onclick=()=>addListing()
 function addListing(prefill=''){
- modal('Add a listing','<p>Use the original ad link from Facebook, Craigslist, PrivateAuto, Autotrader, Cars.com, CarGurus or eBay. Stored in this browser.</p><form id="manual"><div class="fields">'+
+ modal('Add a listing','<p>Use the original ad link from Facebook, Craigslist, PrivateAuto, Autotrader, Cars.com, CarGurus, eBay, OfferUp, ClubLexus, MyG37, CarMax, Carvana or CARFAX. Stored in this browser.</p><form id="manual"><div class="fields">'+
   '<label class="wide">Listing link<input type="url" name="url" required placeholder="https://www.facebook.com/marketplace/item/…"></label>'+
   '<label class="wide">Year, make, model and trim<input name="car" maxlength="95" required placeholder="2016 Honda Accord Touring"></label>'+
   '<label>Price ($)<input name="cash" type="number" min="1" max="19999" required></label>'+
@@ -315,8 +322,9 @@ function addListing(prefill=''){
     owners=[...new Set([...owners,existing.url])]
     persist();$('modal').close();tab='owners';reset();draw();return
   }
-  const owner=v.seller==='owner'||link.source==='PrivateAuto'
-  custom.unshift({owner,name:v.car.trim(),city:v.town.trim(),url,body:v.body,source:link.source,group:owner?'owners':'inbox',price:+v.cash,guide:+v.comp||null,
+  const owner=v.seller==='owner'||link.source==='PrivateAuto'||url.includes('/cto/')
+  const vin=link.source==='CARFAX'?url.split('/').at(-1):undefined
+  custom.unshift({owner,vin,name:v.car.trim(),city:v.town.trim(),url,body:v.body,source:link.source,group:owner?'owners':'inbox',price:+v.cash,guide:+v.comp||null,
    miles:+v.odo,distance:+v.dist,clean:v.title==='clean',manual:true,seen:new Date().toISOString().slice(0,10),headline:'Your addition',note:'Entered locally. Verify records and ask for the full cash price.'})
   if(owner)owners=[...new Set([...owners,url])]
   persist();sourceOptions();$('modal').close();tab=owner?'owners':'inbox';reset();$('sort').value='seen';draw()

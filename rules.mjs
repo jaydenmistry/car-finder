@@ -40,6 +40,18 @@ export function listingLink(input){
     return {source:'CarGurus',url:'https://www.cargurus.com/Cars/listing/'+id[1]}
   if(host==='ebay.com' && (id=path.match(/^\/itm\/(?:[^/]+\/)?(\d+)\/?$/)))
     return {source:'eBay Motors',url:'https://www.ebay.com/itm/'+id[1]}
+  if(host==='offerup.com'&&/^\/item\/detail\/(?:\d+|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/?$/i.test(path))
+    return {source:'OfferUp',url:'https://offerup.com'+path.replace(/\/$/,'')}
+  if(host==='carmax.com'&&/^\/car\/\d+\/?$/.test(path))
+    return {source:'CarMax',url:'https://www.carmax.com'+path.replace(/\/$/,'')}
+  if(host==='carvana.com'&&/^\/vehicle\/\d+\/?$/.test(path))
+    return {source:'Carvana',url:'https://www.carvana.com'+path.replace(/\/$/,'')}
+  if(host==='carfax.com'&&/^\/vehicle\/[A-HJ-NPR-Z0-9]{17}\/?$/i.test(path))
+    return {source:'CARFAX',url:'https://www.carfax.com/vehicle/'+path.split('/')[2].toUpperCase()}
+  if(host==='clublexus.com'&&/^\/forums\/lexus-vehicles-classifieds\/\d+-[\w-]+\.html$/i.test(path))
+    return {source:'ClubLexus',url:'https://www.clublexus.com'+path}
+  if(host==='myg37.com'&&/^\/forums\/g-s-fs\/\d+-[\w-]+\.html$/i.test(path))
+    return {source:'MyG37',url:'https://www.myg37.com'+path}
   if(host==='privateauto.com' && /^\/listing\/[a-z0-9-]+\/?$/i.test(path))
     return {source:'PrivateAuto',url:'https://privateauto.com'+path.replace(/\/$/,'')}
   if(/^(?:[a-z]+\.)?craigslist\.org$/.test(host) && (/^\/view\/d\/[a-z0-9-]+\/[a-z0-9]+\/?$/i.test(path) || /^\/(?:[a-z]+\/)?ct[oad]\/d\/[a-z0-9-]+\/\d+\.html$/i.test(path)))
