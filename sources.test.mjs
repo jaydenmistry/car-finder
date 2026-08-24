@@ -1,0 +1,138 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {listingLink,applyChecks,shortlist} from './rules.mjs'
+import {dealerBatch} from './dealers.mjs'
+import {ownerBatch} from './marketcheck.mjs'
+import {parseAlerts,webhookAllowed} from './alerts.mjs'
+import {reportLinks,summarizeReport,hasReport} from './reports.mjs'
+import {parseCards,parseLuxury,parseLocalInventory,cruiserAd,detailReport} from './inventory.mjs'
+import {advance,view} from './track.mjs'
+
+const vin='JTH12345678900001'
+const second='JTH12345678900002'
+const report='https://www.carfax.com/vehiclehistory/example'
+const name='2017 Lexus IS 350 F Sport'
+const nextData=pageProps=>'<script id="__NEXT_DATA__">'+JSON.stringify({props:{pageProps}})+'</script>'
+const ad={vin,name,url:'/inventory/view/1',miles:'92,760',price:'$14,999',carfax:report}
+
+test('dealer links require matching VINs and stay with the appropriate offer',()=>{
+  assert.equal(cruiserAd({...ad,url:'https://example.org/inventory/car'}),undefined)
+  assert.equal(cruiserAd({...ad,price:'$20,000'}),undefined)
+  const direct=cruiserAd(ad)
+  assert.equal(direct.clean,false)
+  assert.equal(direct.price,14999)
+  const data=nextData({vehicle:{results:{vin,carfaxurl:report}}})
+  assert.equal(detailReport(data,vin),report)
+  assert.equal(detailReport(data,second),undefined)
+  const indexed={...direct,direct:false,source:'TrueCar',price:15300,url:'other',carfax:undefined}
+  const other={...indexed,url:'unrelated',vin:second}
+  const [row,unrelated]=view(advance(null,{items:[indexed,other,direct],checked:new Date().toISOString()},{}),[])
+  assert.equal(row.price,15300)
+  assert.equal(row.drop,undefined)
+  assert.deepEqual(reportLinks(row),[['Open CARFAX report',report],['Dealer listing',direct.url]])
+  assert.equal(hasReport(unrelated),false)
+  assert.match(reportLinks(unrelated)[0][1],new RegExp(second))
+  assert.equal(reportLinks(unrelated)[1][0],'Search dealer website')
+  assert.equal(hasReport({...row,carfax:'https://www.carfax.com.example.org/vehiclehistory/example'}),false)
+  assert.deepEqual(reportLinks({owner:true}),[])
+})
+
+test('dealer cards prefer visible pricing and never borrow an adjacent report',()=>{
+  const card=id=>'<div class="i08r-invMainCell row"><a aria-label="'+name+'" href="/vdp/'+id+'/details"></a>'+
+    '<p class="i08r_optVin"><label>VIN</label>&nbsp;'+id+'</p>'+
+    '<p class="i08r_optMileage"><label>Mileage</label>83,000</p>'+
+    '<span class="price-2">$15,500</span><div data-sales-price="$14,000"></div></div>'
+  const rows=parseCards(card(vin)+card(second)+'<a href="'+report+'"></a>','https://www.vccarsg.com/inventory')
+  assert.deepEqual(rows.map(x=>[x.vin,x.price,x.carfax]),[[vin,15500,undefined],[second,15500,report]])
+  const car={status:'active',condition:'Pre-owned',dealer:{city:'Marietta',state:'GA',name:'Dealer'},
+    title:name,vin,mileage:82000,price:13900,url:'/inventory/'+vin}
+  const inventory={results:[car,{...car,price:null},{...car,url:'/inventory/'+second}]}
+  assert.equal(parseLocalInventory(nextData({inventory})).rows.length,1)
+  assert.throws(()=>parseLocalInventory('layout changed'))
+  const path='/Inventory/Details/abcd'
+  const schema={name,vehicleIdentificationNumber:vin,url:'https://www.gwinnettluxurymotors.com'+path,
+    offers:{availability:'InStock',priceCurrency:'USD',price:15600},mileageFromOdometer:{value:72000,unitCode:'SMI'}}
+  const html='<li class="vehicle-card flex"><a href="'+path+'"></a><a href="'+report+'"></a></li>'+
+    '<script type="application/ld+json">'+JSON.stringify(schema)+'</script>'
+  assert.equal(parseLuxury(html)[0].carfax,report)
+  assert.deepEqual(parseLuxury(html.replace('abcd','ffff')),[])
+})
+
+test('matching one-accident reports remain reviewable after duplicate VIN matching',()=>{
+  const row={...ad,miles:85000,price:14000,body:'Sedan',note:'',accidents:1,clean:true,group:'dealer'}
+  const rows=view(advance(null,{checked:new Date().toISOString(),items:[row,{...row,url:'other'}]},{}),[])
+  for(const car of rows){
+    assert.equal(shortlist(car),false)
+    assert.ok(shortlist(applyChecks(car,{minor:true})))
+    assert.equal(shortlist(applyChecks(car,{minor:true,flagged:true})),false)
+  }
+})
+
+test('truecar pages follow available next links, deduplicate and surface rate limits',async()=>{
+  const listing=id=>({__typename:'ConsumerSummaryListing',pricing:{listPrice:14900},conditionHistory:{isCleanTitle:true},
+    vehicle:{vin:id,year:2017,condition:'USED',mileage:92000,make:{name:'Lexus',slug:'lexus'},model:{name:'IS',slug:'is'},
+      details:{dealerCity:'Duluth',dealerState:'GA',listedAt:'2026-08-12'}}})
+  const offsets=[]
+  const rows=await dealerBatch('lexus/is',async url=>{
+    offsets.push(new URL(url).searchParams.get('page'))
+    const records={first:listing(vin)}
+    if(offsets.length===2)records.second=listing(second)
+    return new Response(nextData({__APOLLO_STATE__:records})+(offsets.length===1?'page=2':''))
+  },async()=>{})
+  assert.deepEqual(offsets,[null,'2'])
+  assert.deepEqual(rows.map(r=>r.vin),[vin,second])
+  await assert.rejects(dealerBatch('lexus/is',async()=>new Response('',{status:429})),{status:429})
+})
+
+test('owner searches reserve per page, stop at the cap and keep partial results',async()=>{
+  const ad={vin,miles:76000,price:13000,build:{make:'Lexus',model:'IS',year:2017},
+    dealer:{city:'Duluth',state:'GA'},vdp_url:'https://example.org/ad'}
+  const offsets=[]
+  const fetchPage=async url=>{
+    const offset=Number(url.searchParams.get('start'))
+    offsets.push(offset)
+    return Response.json({num_found:201,listings:Array(50).fill({...ad,price:ad.price-offset})})
+  }
+  const result=await ownerBatch('fixture-key',()=>true,fetchPage)
+  assert.deepEqual(offsets,[0,50,100])
+  assert.equal(result.rows.length,1)
+  assert.equal(result.rows[0].price,12900)
+  let calls=0
+  const limited=await ownerBatch('fixture-key',()=>++calls<2,fetchPage)
+  assert.equal(limited.pages,1)
+  assert.match(limited.notice,/limit/)
+  const partial=await ownerBatch('fixture-key',()=>true,url=>url.searchParams.get('start')==='0'?fetchPage(url):Response.error())
+  assert.equal(partial.pages,1)
+  assert.match(partial.notice,/unavailable/)
+})
+
+test('saved searches accept only supported direct links and isolate multi-ad emails',()=>{
+  const links=['https://www.carmax.com/car/12345','https://www.carvana.com/vehicle/12345',
+    'https://www.carfax.com/vehicle/'+vin,'https://offerup.com/item/detail/12345',
+    'https://www.clublexus.com/forums/lexus-vehicles-classifieds/12345-fs-lexus.html',
+    'https://www.myg37.com/forums/g-s-fs/12345-g37.html']
+  for(const url of links)assert.equal(listingLink(url+'?ref=test#extra')?.url,url)
+  for(const url of ['https://example.org/ad','https://offerup.com/search','https://www.carmax.com.evil.org/car/1234',report])
+    assert.equal(listingLink(url),null)
+  assert.equal(webhookAllowed('short','Bearer short'),false)
+  const url='https://www.autotrader.com/cars-for-sale/vehicle/1234'
+  const owner='https://atlanta.craigslist.org/atl/cto/d/example/1234567890.html'
+  const mail='<article><a href="'+url+'?q=test">'+name+'</a> $14,500 · 78,200 miles · Duluth, GA · Private seller</article>'
+  const rows=parseAlerts({html:mail+mail+'<article><a href="'+owner+'">Link only</a></article>'})
+  assert.equal(rows.length,2)
+  assert.equal(rows[0].group,'owners')
+  assert.equal(rows[0].price,14500)
+  assert.equal(rows[0].clean,false)
+  assert.ok(!rows[1].complete&&rows[1].owner)
+  assert.ok(parseAlerts({text:owner+' '+url+' '+name+' $14,500 78,200 miles Duluth, GA'}).every(r=>!r.complete))
+  assert.deepEqual(parseAlerts({text:url+' '+name+' Rebuilt $14,500'}),[])
+})
+
+test('report text checks the VIN before summarizing and avoids common negative phrases',()=>{
+  const text=vin+' 21 service history records. 2 previous owners. Last reported odometer reading: 78,213. No accidents or damage reported to CARFAX.'
+  const result=summarizeReport(text,vin)
+  assert.equal(result.length,4)
+  assert.match(result.join(' '),/21.*2.*78,213/)
+  assert.deepEqual(summarizeReport(text,second),['VIN mismatch. Check that this report is for the same vehicle.'])
+  assert.match(summarizeReport('Accident reported. Salvage title issued.',vin).join(' '),/Possible accident.*Potential title/)
+})
