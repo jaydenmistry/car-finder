@@ -83,7 +83,7 @@ export function view(state,reviewed){
     if(row.sold || r.missing || Date.parse(state.updated)-Date.parse(r.last)>day)row.inactive=true
     rows.set(id,row)
   }
-  // One vehicle can have several independent asking prices. Share risk evidence only.
+  // One vehicle can have several independent asking prices. Share history signals and direct links.
   const vehicles=new Map()
   for(const row of rows.values()){
     if(!row.vin)continue
@@ -95,9 +95,11 @@ export function view(state,reviewed){
     const direct=offers.find(r=>r.direct&&!r.inactive)
     const report=offers.find(r=>r.carfax&&!r.inactive)
     const evidence=offers.filter(r=>r.accidents>0||r.damage||r.group==='avoid'||r.sold)
+      .map(r=>({...r,original:r}))
     for(const row of offers){
       const others=offers.filter(r=>r!==row)
-      const risk=evidence.find(r=>r!==row)
+      const risk=evidence.find(r=>r.original!==row&&
+        !(r.accidents===1&&row.accidents===1&&!r.serious&&!r.sold&&r.group!=='avoid'))
       if(risk){
         if(risk.damage||risk.accidents>0)row.damage=true
         row.group='avoid'

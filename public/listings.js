@@ -121,7 +121,8 @@ function draw(){
  const term=$('term').value.toLowerCase().trim()
  const rows=allRows.filter(r=>
   (!$('site').value||$('site').value===r.source)&&
-  (!$('history').value||r.clean&&($('history').value==='clean'||r.accidents===0&&!r.damage))&&
+  (!$('history').value||($('history').value==='carfax'?hasReport(r):
+    r.clean&&($('history').value==='clean'||r.accidents===0&&!r.damage&&!needsReview(r))))&&
   r.price<=+$('price').value&&r.distance<=+$('range').value&&r.miles<=+$('miles').value&&
   (!$('style').value||($('style').value==='Sedan')===(r.body==='Sedan'))&&
   [r.name,r.city,r.vin,r.trim,r.dealer].join(' ').toLowerCase().includes(term))

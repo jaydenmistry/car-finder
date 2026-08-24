@@ -10,11 +10,12 @@ const dealerSites={
   'atlanta car cruiser':'atlantacarcruiser.com','carma automotive group (ga)':'carmaautogroup.com',
   '1st choice autos':'1stchoiceautosga.com','nissan of marietta':'mynissanmarietta.com'
 }
+export const hasReport=r=>/^[A-HJ-NPR-Z0-9]{17}$/.test(r.vin||'')&&/^https:\/\/www\.carfax\.com\/vehiclehistory\/[\w/-]+/.test(r.carfax||'')
 export function reportLinks(r){
   const links=[]
   const vin=/^[A-HJ-NPR-Z0-9]{17}$/.test(r.vin||'')?r.vin:''
   const search=terms=>'https://www.google.com/search?q='+encodeURIComponent(terms)
-  if(r.carfax&&vin&&/^https:\/\/www\.carfax\.com\/vehiclehistory\//.test(r.carfax))
+  if(hasReport(r))
     links.push(['Open CARFAX report',r.carfax])
   else if(vin)links.push(['Search CARFAX by VIN',search('site:carfax.com "'+vin+'"')])
   if(r.direct||r.dealerUrl)links.push(['Dealer listing',r.direct?r.url:r.dealerUrl])
