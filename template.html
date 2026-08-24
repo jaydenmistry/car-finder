@@ -57,7 +57,7 @@
 <p>The score gives 32 points to market value, 15 to performance, 14 to mileage, 12 to trim, 10 to records, 8 to affordability, 6 to model year and 3 to sedan body style. The $2,000 Lexus preference applies only to affordability. A local median requires at least three other VINs within two model years and 25,000 miles, with similar trim, body type, seller type and history. Always verify the VIN, title, equipment, service invoices and fees.</p>
 <p>KBB comparisons use late December 2026 US national private-party values for good condition and typical mileage. Most tables ran through Dec 27, with the 2020 Q50 through Dec 28. The 2020 Q50 badge compares the local dealer ad for VIN JN1EV7AP8LM200538. These are general benchmarks. They do not adjust for the individual car’s mileage, options, damage, modifications or seller fees. WRX uses the base sedan and IS 350 uses the general sedan table.</p>
 <p>Facebook access is indirect via <a href="https://carsearch.pro/">CarSearch.Pro</a> and <a href="https://hypercars.io/">Hypercars</a>. These indexes favor enthusiast models and can retain sold ads. Similar entries sometimes have different Facebook links. Confirm they refer to the same VIN. Reviewed notes are from Dec 28, 2026. Prices update when the same URL is tracked. Before the first scan, Best matches uses reviewed listings. An index date can be later than the posting date.</p>
-<p id="coverage"></p><p id="pages"></p><p>Run <code>npm run refresh</code> in the project to update index matches after setup. Unreviewed matches prioritize performance and trim keywords, sedan body, budget, mileage and proximity. Body type may be inferred. Fuel economy, records and title are unknown for these matches. Saved ads stay in this browser when storage is available.</p></details>
+<p id="coverage"></p><p id="pages"></p><p>Run <code>npm run refresh</code> in the project to update index matches after setup. Unreviewed matches use available vehicle details and remain outside Best matches until the title is checked. Body type may be inferred. Fuel economy, records and title are unknown for these matches. Saved ads stay in this browser when storage is available.</p></details>
 </footer>
 <dialog id="modal" aria-labelledby="heading"><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close"><i data-icon="close"></i></button></div><div id="content"></div></dialog>
 <dialog id="vehicle" aria-labelledby="vehicleTitle">
@@ -235,7 +235,7 @@ $('marketcheck').onclick=async()=>{
    for(const [index,row] of results.entries()){
      const div=document.createElement('div')
      div.className='owner-result'
-     div.innerHTML='<button class="marketOpen">'+esc(row.name)+'</button><p>'+money(row.price)+' · '+num(row.miles)+' mi · '+esc(row.city)+' ~'+num(Math.round(row.distance))+' mi</p>'+anchor(row.url,'Open ad ↗')+' <button>Confirm clean title</button>'
+     div.innerHTML='<button class="marketOpen">'+esc(row.name)+'</button><p>'+rank(row).score+' / 100 · '+money(row.price)+' · '+num(row.miles)+' mi · '+esc(row.city)+' ~'+num(Math.round(row.distance))+' mi</p>'+anchor(row.url,'Open ad ↗')+' <button>Confirm clean title</button>'
      div.querySelector('.marketOpen').onclick=()=>openListing(results,index,true)
      div.querySelector('button:last-child').onclick=e=>{
        const done=e.target.textContent==='Title checked · Undo'

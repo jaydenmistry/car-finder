@@ -10,6 +10,9 @@ function rankPanel(row){
    '<div class="scoreLine"><strong>'+score.verdict+'</strong><span>'+score.confidence+' confidence</span></div>'+
    '<p>'+compare+'</p><p class="sub">'+count+' comparable VIN'+(count===1?'':'s')+' in the last 90 days. '+
    (count>=3?'Median of recent asking prices for similar cars. Sale prices are unknown.':'At least three are needed for a local estimate.')+'</p>'+
+   (count?'<details><summary>Compare asking prices</summary><ul class="points">'+row.comparables.map(c=>
+     '<li><span>'+anchor(c.url,c.name+' ↗')+'<br>'+num(c.miles)+' mi · '+(c.inactive?'Archived':'Seen')+' '+date(c.last.slice(0,10))+'</span><b>'+money(c.price)+'</b></li>').join('')+
+     '</ul><p class="sub">Within two model years and 25,000 miles. Each VIN counts once. Confirm options and fees.</p></details>':'')+
    '<details><summary>How this score works</summary><ul class="points">'+score.parts.map(([label,n,max])=>
     '<li>'+esc(label)+'<b class="'+(n<0?'warn':'good')+'">'+n+(max?' / '+max:'')+'</b></li>').join('')+'</ul>'+
    (score.adjustment?'<p class="sub">The $2,000 Lexus preference only affects affordability. Prices and savings use the actual ask.</p>':'')+

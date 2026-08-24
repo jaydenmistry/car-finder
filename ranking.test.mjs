@@ -46,6 +46,7 @@ test('use a median of distinct comparable VINs, excluding stale, mismatched and 
     car(9,8000,{track:{last:new Date(now-91*86400000).toISOString()}})]
   const [priced]=compareAsks([target,...peers,...others],now)
   assert.deepEqual(priced.market,{median:15000,count:3})
+  assert.deepEqual(priced.comparables.map(r=>r.url),peers.map(r=>r.url))
   assert.equal(rank(priced).savings,2500)
   const [thin]=compareAsks([target,...peers.slice(0,2)],now)
   assert.equal(rank(thin).benchmark,null)

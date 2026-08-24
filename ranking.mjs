@@ -72,10 +72,12 @@ export function compareAsks(rows,now=Date.now()){
       if(!prior||prior.track.last<q.row.track.last||
         prior.track.last===q.row.track.last&&prior.price>q.row.price)byVehicle.set(q.id,q.row)
     }
-    const prices=Array.from(byVehicle.values(),r=>r.price).sort((a,b)=>a-b)
+    const comparables=[...byVehicle.values()].sort((a,b)=>a.price-b.price)
+      .map(({url,price,miles,name,inactive,track})=>({url,price,miles,name,inactive,last:track.last}))
+    const prices=comparables.map(r=>r.price)
     const count=prices.length,mid=Math.floor(count/2)
     const median=count>=3?Math.round((prices[mid]+prices[count-1-mid])/2):null
-    return {...p.row,market:{count,median}}
+    return {...p.row,market:{count,median},comparables}
   })
 }
 
