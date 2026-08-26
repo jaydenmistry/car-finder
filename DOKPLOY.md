@@ -40,7 +40,7 @@ The GitHub ID and this passkey belong to the same owner account. The optional `C
 - **Remove** a member to revoke their sessions and passkeys immediately. Re-adding the person creates a new account. Removing a single passkey ends sessions created by it. Your device may retain its copy.
 - **Sessions** last seven days. Use **Account → Log out** to end the current session sooner. Changes to access or passkeys require signing in within the last 15 minutes.
 - **Lost the owner passkey?** Use the linked GitHub account to add a replacement. If you cannot use GitHub either, run `node setup.mjs --recover` in the container. Completing that enrollment replaces all owner passkeys and ends all prior owner sessions. Members keep their access.
-- **Back up** the existing `car-data` volume with the service stopped. It now contains `/data/auth.sqlite` with accounts, public credentials and session hashes. Keep it private. The price-history archive below intentionally excludes accounts.
+- **Back up** the existing `car-data` volume with the service stopped. It now contains `/data/auth.sqlite` with accounts, public credentials, session hashes, shared reviews, forwarded listings and usage counts. Keep it private. The price-history archive below intentionally excludes accounts.
 
 ## Private search settings
 
@@ -52,11 +52,39 @@ For a local installation, export the same variable before starting Node or use a
 
 1. Create a [free MarketCheck account](https://developers.marketcheck.com/pricing) and check your plan’s limits. Use the free plan if you want to avoid paid usage.
 2. Set `MARKETCHECK_API_KEY` in the Dokploy environment and redeploy. Only invite people you trust to use this quota. For a local installation, set the variable in the environment of the running Node service. A Git checkout needs no key to run the regular tracker.
-3. Open **Owners → Check MarketCheck**. The button requests a single page of up to 50 private-party listings. The server limits this lookup to once per minute. The hourly scheduler never calls this API.
+3. Open **Owners → Check MarketCheck**. Each click loads up to three pages of 50 private-party listings. The server deduplicates by VIN or URL, stops at the last page, and limits searches to once per minute. The hourly scheduler never calls this API.
+
+The app reserves one request per attempted page, including failed requests. Set `MARKETCHECK_MONTHLY_LIMIT` to your preferred cap (default 500, zero to disable requests). The counter is shared by all users and resets at the start of each UTC month. It tracks this installation only. Verify the provider allowance and usage separately. If a later page fails, earlier results remain visible.
 
 The server sends a search point rounded to one decimal place, a slightly wider radius and the vehicle filters to MarketCheck. It reapplies the 60-mile limit locally using listing coordinates or city centers. The key stays on the server. Listings without a usable link, location, price or mileage are skipped.
 
 The [MarketCheck terms](https://developers.marketcheck.com/terms) limit caching. These results do not enter the price history, saved ads, local storage, or HTML snapshot. Closing the dialog clears them. Owner leads from other sources follow the regular review workflow.
+
+## Optional email alerts
+
+Forwarding saves you the work of copying new ads from Craigslist or Autotrader emails. Your mail service sends just the chosen alerts to Car Finder. The app needs no mailbox password. You can skip forwarding entirely and use **Owners → Paste alert**.
+
+1. Generate a private token with `openssl rand -hex 32`. Set `CAR_FINDER_ALERT_TOKEN` in Dokploy and redeploy. Leave it empty to disable the endpoint. Tokens shorter than 32 characters are rejected.
+2. Use an inbound email service that can send an authenticated HTTPS POST. The destination is `/hooks/alerts` on your Car Finder origin. Set `Authorization: Bearer <token>` and `Content-Type: application/json`. Keep the token out of URLs and source control.
+3. Forward only saved searches to this destination. A valid request contains a JSON string field named `text` or `html`, or a structured `listings` array like the example below. The response reports the counts `received` and `complete`. A successful request with zero matches usually means the email contains tracking redirects. Open the original ads in your browser and copy the final links.
+4. Check **Owners → Email alerts** after the next dashboard poll. Complete ads with a recognized local city, year, make, price and mileage appear under **Private owners** or **Unreviewed**. Partial alerts let you fill the missing fields locally. Verify the seller, price and title before sharing a review.
+
+```json
+{
+  "listings": [{
+    "url": "https://www.autotrader.com/cars-for-sale/vehicle/123456789",
+    "name": "2017 Lexus IS 350 F Sport",
+    "city": "Atlanta",
+    "price": 14500,
+    "miles": 91000,
+    "owner": true
+  }]
+}
+```
+
+For Cloudflare, create a separate [Email Worker](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/), install `postal-mime` in that Worker project and use the [sample handler](examples/cloudflare-email-worker.js). Configure `CAR_FINDER_ORIGIN` with the HTTPS origin, `ALLOWED_SENDERS` with comma-separated envelope sender addresses, and the same `CAR_FINDER_ALERT_TOKEN` as a Worker secret. Route a dedicated alert address to that Worker. Restrict the mailbox rule to expected alerts. Treat incoming ads as unverified.
+
+The webhook accepts up to 64 KiB and 50 distinct supported direct links per request. It never follows email links. Only selected listing fields are written to SQLite. Alerts are shared with all members and retained for up to 30 days, capped at 500 ads. Shared checks stay attached to the VIN or listing URL after an alert expires. Token rotation requires updating both endpoints.
 
 ## Operation
 
