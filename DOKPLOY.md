@@ -36,11 +36,11 @@ The GitHub ID and this passkey belong to the same owner account. The optional `C
 ## Access and recovery
 
 - **Add a person** under **Account → Manage access**. Enter a GitHub username and choose **Grant access**. Car Finder looks up the permanent account ID. Share the normal homepage URL privately. The guest signs in with GitHub first, then can add a personal passkey under **Account**. No invitation email is sent.
-- **Members** share all listings, refresh controls and MarketCheck quota. Saves, manual ads and title checks are separate per account, browser profile and origin. Existing saves on that origin migrate to the owner's browser storage on first login. Use separate browser profiles on a shared device. Local storage remains after logout.
+- **Members** share all listings, title checks, refresh controls and MarketCheck quota. Saves and manual ads belong to each account and follow it to every device. Saves already in a browser are added to the account at the next login. A copy stays in that browser after logout, so use separate browser profiles on a shared device.
 - **Remove** a member to revoke their sessions and passkeys immediately. Re-adding the person creates a new account. Removing a single passkey ends sessions created by it. Your device may retain its copy.
 - **Sessions** last seven days. Use **Account → Log out** to end the current session sooner. Changes to access or passkeys require signing in within the last 15 minutes.
 - **Lost the owner passkey?** Use the linked GitHub account to add a replacement. If you cannot use GitHub either, run `node setup.mjs --recover` in the container. Completing that enrollment replaces all owner passkeys and ends all prior owner sessions. Members keep their access.
-- **Back up** the existing `car-data` volume with the service stopped. It now contains `/data/auth.sqlite` with accounts, public credentials, session hashes, shared reviews, forwarded listings and usage counts. Keep it private. The price-history archive below intentionally excludes accounts.
+- **Back up** the existing `car-data` volume with the service stopped. It now contains `/data/auth.sqlite` with accounts, public credentials, session hashes, shared reviews, saved cars, forwarded listings, sent alerts and usage counts. Keep it private. The price-history archive below intentionally excludes accounts.
 
 ## Private search settings
 
@@ -59,6 +59,18 @@ The app reserves one request per attempted page, including failed requests. Set 
 The server sends a search point rounded to one decimal place, a slightly wider radius and the vehicle filters to MarketCheck. It reapplies the 60-mile limit locally using listing coordinates or city centers. The key stays on the server. Listings without a usable link, location, price or mileage are skipped.
 
 The [MarketCheck terms](https://developers.marketcheck.com/terms) limit caching. These results do not enter the price history, saved ads, local storage, or HTML snapshot. Closing the dialog clears them. Owner leads from other sources follow the regular review workflow.
+
+## Optional Discord alerts
+
+Car Finder can post to a Discord channel when a new car qualifies, when a tracked price drops by $100 or more and when a saved car disappears. The phone app then delivers it as a notification.
+
+1. In Discord on a computer, open a private server you own. Create a text channel such as **car-alerts** and keep it private, since messages show listings and approximate distances.
+2. Open **Server Settings → Integrations → Webhooks → New Webhook**. Pick the channel, save, and choose **Copy Webhook URL**.
+3. In Dokploy **Environment**, add `DISCORD_WEBHOOK_URL` with that link and redeploy. Anyone with the link can post to the channel, so treat it like a password. If it leaks, delete the webhook and create another.
+4. A message that starts with **Car Finder is connected** arrives within a minute if the volume already holds a scan, or after the first scan on a new installation.
+5. For a notification on every message, open the channel in the Discord phone app and set its notifications to **All Messages**.
+
+Each car links back to the dashboard. Select the **Updated** time on the dashboard to see whether the last message went out. A failed message is retried after the next scan. Cars a source already listed when tracking began stay quiet.
 
 ## Optional email alerts
 
@@ -92,7 +104,7 @@ The webhook accepts up to 64 KiB and 50 distinct supported direct links per requ
 - The image installs the locked Playwright version and its Chromium headless shell. The container runs as the Node user with a read-only root filesystem, temporary browser storage and a writable `/data` volume. Keep outbound HTTPS available to the listing sites. A healthy process can still have blocked or failed searches. Check the dashboard and container logs.
 - Compose manages the **car-data** named volume. Keep the project and volume name stable. Back it up before moving servers or deleting the service. Removing the volume erases history. A fresh volume establishes a new baseline. Your computer's data is excluded from the Docker build.
 - The hosted instance runs independently of your computer. The existing local service will continue checking until stopped. Once the hosted instance is working, you can stop the local copy with `systemctl --user disable --now car-finder.service`.
-- Browser bookmarks and manually entered ads are local to each origin. They stay with the original browser address.
+- Saved cars and manually entered ads live in the account on the hosted database. An offline snapshot keeps its own in the browser.
 
 ## Optional transfer of local price history
 

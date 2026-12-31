@@ -14,7 +14,7 @@ Car Finder tracks Japanese cars across marketplaces and dealer inventories. Its 
 
 *A local scan found **743 active ads** and **41 shortlisted vehicles**. Direct inventory from seven dealer sites added **131 distinct VINs** missing from other sources. Dealers supplied **64 CARFAX links**. These counts describe one snapshot. The screenshots use a public reference point and hide city names.*
 
-The dashboard opens on **Best matches**. Choose photo cards or a compact list. Each browser remembers the layout for the signed-in account.
+The dashboard opens on **Best matches**. **Needs a check** sits next to it and holds the cars that would qualify after one confirmation. Choose photo cards or a compact list. Each browser remembers its layout, and saved cars follow the account to every device.
 
 Open a car to see its trim, engine, horsepower, mileage, title and VIN. The [detail panel](public/details.js) slides in from the right on desktop and fills the screen on mobile. Use the arrow keys to move between listings, or enlarge a photo and step through the gallery. Closing the panel returns you to the same place in the results.
 
@@ -24,18 +24,23 @@ Open **Personal match → How this score works** for a breakdown out of 100. The
 
 | Factor | Points | Evidence |
 | --- | ---: | --- |
-| Market value | 32 | Local asking prices, a reviewed reference, a guide or a source rating. An unknown price benchmark earns a neutral 16. |
-| Performance | 15 | Acceleration or power when known, then model and engine clues. |
-| Mileage | 14 | Documented service softens the penalty above 100,000 miles. |
-| Equipment | 12 | Trim and package names favor higher specifications. |
-| History | 10 | Title, accident information and service records. |
-| Affordability | 8 | A $2,000 Lexus preference affects this component alone. The actual ask still controls savings and budget limits. |
-| Model year | 6 | Newer vehicles score higher. |
+| Market value | 25 | Nearby asking prices, tempered by the source's own price rating. A gap smaller than the usual error of the estimate counts as a fair price. |
+| Reliability | 20 | Brand order from a used-car survey, minus points for defects confirmed by a recall, bulletin, warranty extension or settlement. |
+| Performance | 13 | Factory horsepower for the engine in the car, then model and engine clues. |
+| Mileage | 12 | Documented service softens the penalty above 100,000 miles. |
+| Equipment | 10 | Trim names, read the way each maker uses them. |
+| History | 8 | Title, accident information and service records. |
+| Affordability | 5 | A $2,000 Lexus preference affects this component alone. The actual ask still controls savings and budget limits. |
+| Model year | 4 | Newer vehicles score higher. |
 | Body style | 3 | Sedans receive the bonus. |
 
-**Compare asking prices** lists the offers behind each local estimate. A median requires three other VINs observed in the past 90 days, within two model years and 25,000 miles. The algorithm groups similar models, seller types, body styles and history, checks trim and available powertrain details, and takes one recent ask per VIN. Archived offers retain their last observed ask. Final transaction prices and dealer fees are unknown.
+**Reliability** separates cars that share a badge. A 2017 Infiniti Q50 3.0t loses points because its turbos can leak oil, and the panel says the factory covers them for 10 years or 120,000 miles. Each [known defect](cars.mjs) lists the affected years and engine, what to ask the seller and a link to the source. Complete service records add points back.
 
-**Best matches** shows the highest-ranked eligible offer per vehicle. It requires at least 60 points, a clean title indication and a performance or equipment match. A score comes with an evidence confidence level. An unresolved incident keeps a car out of the shortlist. One documented minor accident with repair receipts carries a four-point penalty and a visible warning.
+**Compare asking prices** lists the offers behind each estimate. The tracker takes the nearest nine cars within four model years and 50,000 miles that share the model, engine, body and a similar trim, then restates each ask at the target car's year and mileage. The adjustment rates come from the local ads themselves. A test on 577 local cars hid each price and predicted it from the rest. The typical miss stayed near 7%, and 65% more cars got an estimate than with a plain median of close matches. An estimate needs at least three cars and takes one recent ask per VIN. Private ads fall back to dealer asks, and the label says so. Final transaction prices and dealer fees are unknown.
+
+**Best matches** shows the highest-ranked eligible offer per vehicle. It requires at least 60 points, a clean title indication, a performance or equipment match and about 170 horsepower. A model with a serious known defect also needs complete service records. An unresolved incident keeps a car out of the shortlist. One documented minor accident with repair receipts carries a four-point penalty and a visible warning.
+
+**Needs a check** keeps unconfirmed cars apart without hiding them. **Verify title** walks through the VIN report, the numbers on the car and the title itself, then records which document you checked. The car moves to Best matches for everyone and the check can be undone. A title brand found on any site blocks the confirmation. When one source reports a clean title, the same VIN carries that report to its other offers, so a cheaper listing of the same car can rank first.
 
 **More → Direct dealers** opens dealership inventory. Select **Filters → CARFAX link** to isolate dealer-provided reports. The [inventory adapters](inventory.mjs) associate the link with its vehicle on the dealer page. Other listings with the same VIN inherit the link. Missing links fall back to labeled VIN or dealership searches when enough information is available. Report availability can change.
 
@@ -56,24 +61,27 @@ The VIN identifies the vehicle. The listing URL identifies the offer. Keeping th
 
 | Stage | Implementation |
 | --- | --- |
-| **Collect** | [Playwright](refresh.mjs) reads public search results for Facebook Marketplace and rotates through five more sources on CarSearch.Pro. A separate [TrueCar parser](dealers.mjs) extracts dealer inventory from search pages. After the initial scan the worker rotates through six of 31 TrueCar searches, up to three pages each, and two of seven [direct dealer sites](inventory.mjs) per hour. New dealer feeds run on their first cycle. |
+| **Collect** | [Playwright](refresh.mjs) reads public search results for Facebook Marketplace and rotates through five more sources on CarSearch.Pro. A separate [TrueCar parser](dealers.mjs) reads every page of a search, within a budget of about 18 pages an hour. A blocked search keeps its finished pages and continues on the next run. Two of seven [direct dealer sites](inventory.mjs) are read in full each hour. New dealer feeds run on their first cycle. |
+| **Decode** | Each new VIN goes to NHTSA's free [decoder](specs.mjs) once for its engine, gearbox and body. Its horsepower field sometimes belongs to another engine in the same model line, so a table of factory ratings comes first. |
 | **Screen** | [Distance and eligibility checks](rules.mjs) filter by radius, budget, mileage and title language. The [server](location.mjs) computes straight-line distances without embedding the configured search coordinates in the page. |
 | **Track** | [Listing history](track.mjs) records distinct asking prices. The first scan establishes a baseline. If an ad disappears, its history stays available for 180 days so a returning ad can resume its timeline. |
 | **Rank** | [Scoring rules](ranking.mjs) show the point contribution of mileage, model year, trim, performance and price. Known damage can disqualify a car even when its title is clean. |
 | **Inspect** | A [detail lookup](listing.mjs) checks the VIN on TrueCar or the listing ID and original URL on CarSearch.Pro before showing extra photos, specs, seller notes and history warnings. |
-| **Compare** | The [dashboard](template.html) shows price and mileage differences between saved cars. Bookmarks and manual entries stay in browser storage, separated by account. |
+| **Compare** | The [dashboard](template.html) lines up price, mileage, power and reliability for saved cars. Saves and manual entries are stored with the [account](accounts.mjs). |
+| **Notify** | An optional [Discord webhook](notify.mjs) hears about new matches, price drops of $100 or more and saved cars that disappear. A price drop has to beat the lowest ask seen so far, so an offer that drops out for a day does not look like a discount. |
 
 ### Engineering decisions
 
 - **Single writer, persistent state.** A [Node.js server](server.mjs) starts a separate refresh process. A file lock prevents overlapping checks, and each JSON file is replaced by an atomic rename. This keeps deployment simple for a single replica. Multiple writers would need coordinated storage.
-- **Failure isolation.** A failed search retains its previous results. The dashboard shows source timestamps and warnings so a stale feed is visible even when the server is healthy.
+- **Failure isolation.** A failed search retains its previous results. An inventory that loses half its cars at once is treated as a partial answer until the next check agrees. The dashboard warns when a source has been silent for 12 hours.
+- **Light pages.** The hosted dashboard links its photos and compresses its data, which cut a test page from 3.8 MB to about 220 KB. The portable snapshot still carries everything in one file.
 - **On-demand details.** The panel shows tracked data immediately. The server limits supplemental lookups to two at a time and caches up to 60 responses for 15 minutes. A late response cannot replace the car you are now viewing. If the source fails, the original listing and its price history remain available.
 - **Invite-only access.** [GitHub OAuth with PKCE](github.mjs) and [WebAuthn passkeys](auth.mjs) identify the same account. Permanent GitHub IDs protect invitations against username changes. The [account store](accounts.mjs) uses SQLite foreign keys to revoke sessions and passkeys when a member is removed.
 - **Deployment checks.** Docker replacement tests preserved listing history, an active session and a working passkey. The [HTTP tests](server.test.mjs) exercise authentication, origin checks and coordinate privacy. [Browser tests](browser-test.mjs) cover filtering, saving and comparison at desktop and mobile widths. A [virtual authenticator](tests/auth-browser.mjs) exercises enrollment and sign-in across a server restart.
 
 ## Finding owner listings
 
-The **Owners** queue holds leads until you check the title. The personal **Confirm clean title** action moves the ad to **Saved** on this browser. You can undo it. Shared checks apply to the whole dashboard, while bookmarks remain private. For listings with an unknown seller, open the car and choose **Mark as owner listing** once you verify ownership.
+The **Owners** queue holds leads until you check the title. **Verify title** records the check for everyone and saves the car to your account. You can undo it. Shared checks apply to the whole dashboard, while saves remain private. For listings with an unknown seller, open the car and choose **Mark as owner listing** once you verify ownership.
 
 | Source | How it enters the dashboard |
 | --- | --- |
@@ -83,7 +91,7 @@ The **Owners** queue holds leads until you check the title. The personal **Confi
 | MarketCheck | Optional [private-party lookup](https://docs.marketcheck.com/docs/api/cars/inventory/private-party-search) loads up to three pages per search within a shared monthly limit. Results and checks disappear when you close the dialog. See [setup and privacy](DOKPLOY.md#optional-marketcheck-search). |
 | OfferUp, ClubLexus, MyG37, CarMax, Carvana, CARFAX | Direct listing links via **Add listing**, **Paste alert** or the webhook. Search links also include AutoTempest. |
 | Dealership websites | Public inventory pages from seven local dealerships. Unconfirmed titles wait for review. |
-| TrueCar | Direct dealer search results with reported clean titles. Matching VINs link to other offers and share history warnings. |
+| TrueCar | Direct dealer search results with reported clean titles. Matching VINs link to other offers and share titles, specs and history warnings. |
 
 The **Source** filter separates offers from different sites. Outside Best matches, counts represent ads, so a vehicle may appear more than once. A confirmed sold ad remains archived even if its mirror resurfaces. The initial time the tracker sees an ad can differ from the date it was posted.
 
@@ -116,4 +124,4 @@ For continuous operation, see the [Docker Compose and Dokploy guide](DOKPLOY.md)
 
 ## Coverage and limits
 
-Automatic searches have bounded page counts. Some dealers expose only the first batch of results. Sources can block requests or change their layouts. The [regional lookup table](cities.json) includes city centers from the [US Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) and public listing areas. The Marketplace index can lag or omit ads. The panel labels factory specs for reviewed models. A missing trim or engine can come from an explicit label in the ad title. Fields without a source stay marked **Not listed**. Dealer history, title claims and manually reviewed notes may disagree. The score measures fit for the configured preferences. Verify the VIN, service records and total price before making an offer.
+Automatic searches have bounded page counts. Sources can block requests or change their layouts. The reliability notes cover known issues for the models tracked here and are not a complete list, so an inspection still matters. The [regional lookup table](cities.json) includes city centers from the [US Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) and public listing areas. The Marketplace index can lag or omit ads. The panel labels factory specs for reviewed models. A missing trim or engine can come from an explicit label in the ad title. Fields without a source stay marked **Not listed**. Dealer history, title claims and manually reviewed notes may disagree. The score measures fit for the configured preferences. Verify the VIN, service records and total price before making an offer.
