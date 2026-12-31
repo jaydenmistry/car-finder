@@ -85,7 +85,8 @@ export function view(state,reviewed,specs={}){
     if(!row.sold && prev && last.price<prev.price && recent(last.at))row.drop=prev.price-last.price
     // Use the listing date when a site publishes one. Otherwise rely on the first time the tracker saw it.
     row.fresh=!row.sold && recent(r.first) && (row.seen?recent(row.seen):!r.baseline)
-    if(row.sold || r.missing || age(r.last)>day)row.inactive=true
+    // A blocked source can miss a day. After two its cars count as gone.
+    if(row.sold || r.missing || age(r.last)>2*day)row.inactive=true
     rows.set(id,row)
   }
   for(const row of rows.values()){
