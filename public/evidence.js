@@ -77,7 +77,7 @@ function verifyTitle(row){
    anchor('https://vehiclehistory.bja.ojp.gov/nmvtis_vehiclehistory','Approved title reports ↗','button'),
    anchor('https://www.nicb.org/vincheck','Free theft and salvage check ↗','button')].join('')
  modal('Verify the title','<p>'+esc(row.name)+' · '+money(row.price)+'</p>'+
-  (row.vin?'<div class="vinRow"><code>'+row.vin+'</code><button id="copyVin">Copy VIN</button></div>':'<p class="caution">'+icon('alert')+'<span>No VIN in this ad. Ask the seller for it first.</span></p>')+
+  (row.vin?'<div class="vinRow"><code>'+esc(row.vin)+'</code><button id="copyVin">Copy VIN</button></div>':'<p class="caution">'+icon('alert')+'<span>No VIN in this ad. Ask the seller for it first.</span></p>')+
   '<ol class="steps"><li><strong>Run the VIN.</strong> Look for salvage, rebuilt, flood, lemon or theft brands from any state.<div class="reportLinks">'+links+'</div></li>'+
   '<li><strong>Match the car.</strong> The VIN on the dash, the door jamb and the title must be the same.</li>'+
   '<li>'+(row.owner?'<strong>Match the seller.</strong> The name on the title should match their ID, with no lien still open.':'<strong>See the title.</strong> Ask the dealer for a photo of both sides, or a written statement that it is clean.')+'</li></ol>'+

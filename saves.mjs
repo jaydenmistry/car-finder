@@ -9,6 +9,7 @@ function manual(ad){
   const row={manual:true,owner:ad.owner===true,clean:ad.clean===true}
   for(const key of text)if(typeof ad[key]==='string'&&ad[key].length<=2000)row[key]=ad[key]
   for(const key of number)if(Number.isFinite(ad[key]))row[key]=ad[key]
+  if(row.vin&&!/^[A-HJ-NPR-Z0-9]{17}$/.test(row.vin))delete row.vin
   if(!/^https:\/\//.test(row.url||'')||!row.name||!(row.price>0)||!(row.miles>0))throw Error('Invalid ad')
   return row
 }

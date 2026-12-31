@@ -271,13 +271,13 @@ test('saves follow the account, reject stale writes and keep members apart',asyn
   const cookie=(await github('owner')).cookie
   const headers={cookie,origin,'x-car-finder':'saves'}
   const url='https://example.org/ad'
-  const lists={saved:[url,url],owners:[],confirmed:[],updated:0,custom:[{url,name:'2016 Lexus ES 350',price:12000,miles:90000,manual:true,script:'never keep'}]}
+  const lists={saved:[url,url],owners:[],confirmed:[],updated:0,custom:[{url,name:'2016 Lexus ES 350',price:12000,miles:90000,manual:true,vin:'<b>',script:'never keep'}]}
   assert.equal((await call('/saves',{...headers,origin:'https://other.example.org'},lists)).code,403)
   assert.equal((await call('/saves',headers,{...lists,saved:['javascript:alert(1)']})).code,400)
   const {updated}=JSON.parse((await call('/saves',headers,lists)).body)
   const stored=JSON.parse((await call('/saves',{cookie})).body)
   assert.deepEqual([stored.saved,stored.custom[0].name,stored.updated],[[url],'2016 Lexus ES 350',updated])
-  assert.equal(JSON.stringify(stored).includes('never keep'),false)
+  assert.doesNotMatch(JSON.stringify(stored),/never keep|<b>/)
   assert.equal(JSON.parse((await call('/status',{cookie})).body).saves,updated)
   const stale=await call('/saves',headers,lists)
   assert.equal(stale.code,409)
