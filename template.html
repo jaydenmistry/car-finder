@@ -378,5 +378,10 @@ function addListing(prefill=''){
  }
 }
 initDashboard()
+try{
+ const link=sessionStorage.getItem('carfinder-link')
+ sessionStorage.removeItem('carfinder-link')
+ if(link&&!location.hash)history.replaceState(null,'',link)
+}catch{}
 openLinked()
 </script></body></html>

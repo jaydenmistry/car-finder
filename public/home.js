@@ -10,6 +10,8 @@ const notices={
   cancelled:'GitHub login was cancelled or expired. Try again.',
   required:'Please log in to open your dashboard.'
 }
+// An alert opened while signed out still leads to its car after signing in.
+if(location.hash.startsWith('#car='))sessionStorage.setItem('carfinder-link',location.hash)
 if(location.hash||location.search||location.pathname==='/setup')history.replaceState(null,'','/')
 function openLogin(message=''){
   el('title').textContent='Log in to Car Finder'

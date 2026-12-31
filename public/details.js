@@ -161,7 +161,8 @@ function openListing(rows,index,temporary=false){
 }
 // Alerts and shared links end in #car= and open that car on top of the list.
 function openLinked(){
- const key=location.hash.startsWith('#car=')&&decodeURIComponent(location.hash.slice(5))
+ let key=''
+ try{if(location.hash.startsWith('#car='))key=decodeURIComponent(location.hash.slice(5))}catch{}
  if(!key)return
  const offers=sortMatches(all().filter(r=>vehicleKey(r)===key)),row=offers.find(active)||offers[0]
  history.replaceState(null,'',location.pathname+location.search)

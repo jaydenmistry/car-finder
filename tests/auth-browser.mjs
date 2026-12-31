@@ -89,7 +89,12 @@ export async function signIn(page,app){
   await logout()
 
   role='owner'
-  await github()
+  // An alert link opened while signed out survives the trip through GitHub.
+  await page.goto(dashboard+'#car='+encodeURIComponent('ad:https://www.facebook.com/marketplace/item/1751628179863050'))
+  await page.click('#github')
+  await page.waitForSelector('#vehicle[open]')
+  assert.match(await page.innerText('#vehicleTitle'),/2017 Lexus GS 350/)
+  await page.click('#closeCar')
   await page.click('[data-tab="saved"]')
   assert.equal(await page.locator('article').count(),1)
   await page.click('[data-pin]')
