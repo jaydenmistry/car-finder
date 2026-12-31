@@ -277,7 +277,7 @@ export async function updateLocal(dealers,full=false){
         console.warn(key,'returned only',items.length,'listings. Keeping the previous check.')
         continue
       }
-      dealers[key]={attempt,checked:attempt,items}
+      dealers[key]={attempt,checked:attempt,scope:'all pages',items}
       console.log(key,items.length,'direct listings')
     }catch(error){
       dealers[key]={...dealers[key],attempt,error:'Inventory unavailable'}

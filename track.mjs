@@ -1,5 +1,6 @@
 import { readFile, writeFile, rename } from 'node:fs/promises'
 import { fillSpecs } from './specs.mjs'
+import { titleRisk } from './ranking.mjs'
 export const load=async name=>JSON.parse(await readFile(name,'utf8'))
 export async function save(name,obj){
   const tmp=name+'.'+process.pid+'.tmp'
@@ -13,17 +14,18 @@ const day=86400000
 export function advance(old,feed,dealers,now=new Date().toISOString()){
   const state=structuredClone(old||{records:{},started:now})
   const entries=new Map()
-  function add(row,checked){
-    if(!entries.has(row.url)||entries.get(row.url).checked<checked)
-      entries.set(row.url,{row,checked})
+  // Each source starts with its own baseline. Cars found by its first check, or by a wider
+  // search later on, were already for sale and are not new arrivals.
+  const sources={...state.sources}
+  const groups=[['Facebook',feed],...Object.entries(dealers).map(([key,group])=>[group.scope?key+' '+group.scope:key,group])]
+  for(const [key,{items,checked}] of groups){
+    for(const row of items||[])if(!entries.has(row.url)||entries.get(row.url).checked<checked)
+      entries.set(row.url,{row,checked,baseline:!sources[key]})
   }
-  for(const row of feed.items)add(row,feed.checked)
-  for(const group of Object.values(dealers)){
-    for(const row of group.items||[])add(row,group.checked)
-  }
-  for(const [url,{row,checked}] of entries){
+  for(const [key,{checked}] of groups)if(checked)sources[key]??=checked
+  for(const [url,{row,checked,baseline}] of entries){
     let r=state.records[url]
-    if(!r)r=state.records[url]={first:checked,baseline:!old,prices:[]}
+    if(!r)r=state.records[url]={first:checked,baseline,prices:[]}
     if(!r.last || checked>=r.last){
       if(r.prices.at(-1)?.price!==row.price)r.prices.push({at:checked,price:row.price})
       r.row=row
@@ -35,7 +37,7 @@ export function advance(old,feed,dealers,now=new Date().toISOString()){
     if(!entries.has(url))r.missing??=now
     if(Date.parse(now)-Date.parse(r.missing)>180*day)delete state.records[url]
   }
-  return {...state,updated:now}
+  return {...state,sources,updated:now}
 }
 
 const vinNotes={
@@ -51,6 +53,8 @@ const vinNotes={
   'JTHBE1BL2E5041956':['CARFAX reported minor damage and 19 service records. Ask for repair receipts.','https://www.carfax.com/Used-Lexus-GS-Atlanta-GA_w415_c16158',true]
 }
 export function view(state,reviewed,specs={}){
+  const age=when=>Date.parse(state.updated)-Date.parse(when)
+  const recent=when=>age(when)<7*day
   const rows=new Map(reviewed.map(r=>[r.url,{...r,snapshot:true}]))
   const alias=new Map(reviewed.filter(x=>x.links?.['Other FB link']).map(x=>[x.links['Other FB link'],x.url]))
   for(const [url,r] of Object.entries(state.records)){
@@ -78,13 +82,17 @@ export function view(state,reviewed,specs={}){
     }
     const prev=r.prices.at(-2), last=r.prices.at(-1)
     row.track={first:r.first,last:r.last,missing:r.missing,prices:r.prices,baseline:r.baseline}
-    const recent=when=>Date.parse(state.updated)-Date.parse(when)<7*day
     if(!row.sold && prev && last.price<prev.price && recent(last.at))row.drop=prev.price-last.price
-    row.fresh=!row.sold && !r.baseline && recent(r.first)
-    if(row.sold || r.missing || Date.parse(state.updated)-Date.parse(r.last)>day)row.inactive=true
+    // Use the listing date when a site publishes one. Otherwise rely on the first time the tracker saw it.
+    row.fresh=!row.sold && recent(r.first) && (row.seen?recent(row.seen):!r.baseline)
+    if(row.sold || r.missing || age(r.last)>day)row.inactive=true
     rows.set(id,row)
   }
-  for(const row of rows.values())fillSpecs(row,specs[row.vin])
+  for(const row of rows.values()){
+    fillSpecs(row,specs[row.vin])
+    // Nothing confirms a reviewed ad that no scan has ever found. Let it go after a month.
+    if(!row.track && state.updated && age(row.seen)>30*day)row.inactive=true
+  }
   // One vehicle can have several independent asking prices. Share history signals and direct links.
   const vehicles=new Map()
   for(const row of rows.values()){
@@ -103,8 +111,13 @@ export function view(state,reviewed,specs={}){
       const risk=evidence.find(r=>r.original!==row&&
         !(r.accidents===1&&row.accidents===1&&!r.serious&&!r.sold&&r.group!=='avoid'))
       if(risk){
-        if(risk.damage||risk.accidents>0)row.damage=true
-        row.group='avoid'
+        // A single accident stays reviewable everywhere. Anything worse keeps every offer out.
+        const single=risk.accidents===1&&!risk.damage&&!risk.serious&&!risk.sold&&risk.group!=='avoid'
+        if(single&&!(row.accidents>1))row.accidents=1
+        else{
+          if(risk.damage||risk.accidents>0)row.damage=true
+          row.group='avoid'
+        }
         row.note='Same VIN on '+risk.source+': '+(risk.accidents>0?risk.accidents+' reported accident(s).':'History or availability warning.')+' '+row.note
       }
       if(direct&&row!==direct)row.dealerUrl=direct.url
@@ -114,6 +127,17 @@ export function view(state,reviewed,specs={}){
         row.links['Same VIN · '+r.source+' $'+r.price]=r.url
       }
     }
+    // A brand belongs to the VIN, so a clean title reported on one site covers the same car elsewhere.
+    const proof=offers.find(r=>r.clean&&!r.owner&&age(r.track?.last||r.seen)<60*day)
+    if(proof&&!offers.some(r=>r.group==='avoid'||titleRisk(r))){
+      for(const row of offers.filter(r=>!r.clean&&!r.owner)){
+        Object.assign(row,{clean:true,titleSource:proof.source,headline:'Clean title on '+proof.source,
+          accidents:row.accidents??proof.accidents,ownerCount:row.ownerCount??proof.ownerCount,trim:row.trim||proof.trim,
+          dealer:row.dealer||proof.dealer,group:['pending','inbox'].includes(row.group)?'dealer':row.group})
+      }
+    }
+    // A car already seen elsewhere is not new just because another site picked it up.
+    if(offers.some(r=>!recent(r.track?.first||r.seen)||r.seen&&!recent(r.seen)))for(const row of offers)row.fresh=false
   }
   return [...rows.values()]
 }

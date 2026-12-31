@@ -174,3 +174,43 @@ test('index details match both offer identifiers and exclude unrelated fields',(
  assert.equal(details.sold,true)
  assert.equal(details.price,undefined)
 })
+
+test('a clean title follows the VIN to cheaper offers unless another source disagrees',()=>{
+ const vin='JM1GJ1W52G1443712'
+ const report={...sample,vin,source:'TrueCar',group:'dealer',accidents:0,ownerCount:1,dealer:'Example Motors',trim:'F Sport',note:''}
+ const direct={...sample,vin,url:'direct',source:'Example Motors',group:'pending',clean:false,direct:true,price:13500,note:''}
+ const owner={...sample,vin,url:'owner',source:'Craigslist',owner:true,group:'owners',clean:false,note:''}
+ const [,offer,seller]=view(step(null,1,[report,direct,owner]),[])
+ assert.deepEqual([offer.clean,offer.titleSource,offer.group,offer.accidents,offer.price],[true,'TrueCar','dealer',0,13500])
+ assert.equal(shortlist(offer),true)
+ assert.equal(seller.clean,false)
+ const [,disputed]=view(step(null,1,[report,{...direct,titleStatus:'rebuilt'}]),[])
+ assert.equal(disputed.clean,false)
+ const [,single]=view(step(null,1,[{...report,accidents:1},direct]),[])
+ assert.deepEqual([single.accidents,single.group,single.damage],[1,'dealer',undefined])
+ assert.equal(shortlist(single),false)
+})
+
+test('new arrivals use the listing date and never count a wider search as news',()=>{
+ const check=(state,n,dealers)=>advance(state,{checked:day(n),items:[]},dealers,day(n))
+ const at=(n,urls,extra={})=>({checked:day(n),items:urls.map(url=>({...sample,url})),...extra})
+ const fresh=state=>view(state,[]).filter(r=>r.fresh).map(r=>r.url)
+ let state=check(null,1,{One:at(1,['a'])})
+ state=check(state,2,{One:at(2,['a','b']),Two:at(2,['c'])})
+ assert.deepEqual(fresh(state),['b'])
+ state=check(state,3,{One:at(3,['a','b','old stock'],{scope:'all pages'}),Two:at(3,['c','d'])})
+ assert.deepEqual(fresh(state),['b','d'])
+ const listed=(url,seen,vin)=>({...sample,url,seen,vin})
+ const dated=check(null,20,{One:{checked:day(20),items:[listed('recent','2026-12-18'),listed('stale','2026-11-30')]}})
+ assert.deepEqual(fresh(dated),['recent'])
+ const vin='00000000000000001'
+ const moved=check(dated,21,{One:{checked:day(21),items:[listed('long listed','2026-11-20',vin)]},Two:{checked:day(21),items:[listed('second site','2026-12-20',vin)]}})
+ assert.deepEqual(fresh(moved).filter(url=>url==='second site'),[])
+})
+
+test('a reviewed ad that no scan ever found is archived after a month',()=>{
+ const review=seen=>({...sample,url:seen,seen})
+ const rows=view({records:{},updated:day(31)},[review('2026-11-20'),review('2026-12-20')])
+ assert.deepEqual(rows.map(r=>!!r.inactive),[true,false])
+ assert.equal(view({records:{}},[review('2026-01-01')])[0].inactive,undefined)
+})
