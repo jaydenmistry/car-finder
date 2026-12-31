@@ -61,7 +61,7 @@ The VIN identifies the vehicle. The listing URL identifies the offer. Keeping th
 
 | Stage | Implementation |
 | --- | --- |
-| **Collect** | [Playwright](refresh.mjs) reads public search results for Facebook Marketplace and rotates through five more sources on CarSearch.Pro. A separate [TrueCar parser](dealers.mjs) reads every page of a search, within a budget of about 18 pages an hour. A blocked search keeps its finished pages and continues on the next run. Two of seven [direct dealer sites](inventory.mjs) are read in full each hour. New dealer feeds run on their first cycle. |
+| **Collect** | [Playwright](refresh.mjs) reads public search results for Facebook Marketplace and rotates through five more sources on CarSearch.Pro. A separate [TrueCar parser](dealers.mjs) reads every page of a search, eight pages an hour. An unfinished search keeps its pages and continues on the next run. Two of seven [direct dealer sites](inventory.mjs) are read in full each hour. New dealer feeds run on their first cycle. |
 | **Decode** | Each new VIN goes to NHTSA's free [decoder](specs.mjs) once for its engine, gearbox and body. Its horsepower field sometimes belongs to another engine in the same model line, so a table of factory ratings comes first. |
 | **Screen** | [Distance and eligibility checks](rules.mjs) filter by radius, budget, mileage and title language. The [server](location.mjs) computes straight-line distances without embedding the configured search coordinates in the page. |
 | **Track** | [Listing history](track.mjs) records distinct asking prices. The first scan establishes a baseline. If an ad disappears, its history stays available for 180 days so a returning ad can resume its timeline. |

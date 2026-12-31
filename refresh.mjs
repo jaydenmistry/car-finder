@@ -116,7 +116,7 @@ async function refresh(){
   }
   const full=!old||process.argv.includes('--all')
   await updateLocal(dealers,full)
-  dealers=await updateDealers(dealers,{pages:full?200:18,until:started+8*60000})
+  dealers=await updateDealers(dealers,{until:started+8*60000})
   await save(files.dealers,dealers)
   if(unknownTowns.size)console.log('Towns missing from cities.json:',[...unknownTowns].join(', '))
   const state=advance(old,feed,dealers)

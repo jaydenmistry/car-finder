@@ -142,13 +142,18 @@ test('a blocked truecar search continues later and retired searches give way to 
   }
   const blocked=await updateDealers(old,{pages:9,load,pause:none})
   assert.deepEqual(asked,['is 1','is 2'])
-  assert.equal(blocked['lexus/is:is-350'],undefined)
+  assert.equal(blocked['lexus/is:is-350'].items.length,1)
   assert.equal(blocked['lexus/is'].items.length,0)
   assert.equal(blocked['lexus/is'].progress.page,2)
   const done=await updateDealers(blocked,{pages:1,load,pause:none})
   assert.deepEqual(asked,['is 1','is 2','is 2'])
   assert.deepEqual(done['lexus/is'].items.map(r=>r.vin),[vin,second])
   assert.equal(done['lexus/is'].progress,undefined)
+  assert.equal(done['lexus/is:is-350'],undefined)
+  // Reaching the page budget pauses a search without reporting a failure or dropping its earlier cars.
+  const endless=async url=>results([truecar(vin)],Number(new URL(url).searchParams.get('page')||1)+1)
+  const paused=await updateDealers({...done,'lexus/is':{...done['lexus/is'],attempt:''}},{pages:2,load:endless,pause:none})
+  assert.deepEqual([paused['lexus/is'].progress.page,paused['lexus/is'].error,paused['lexus/is'].items.length],[3,undefined,2])
 })
 
 test('owner searches reserve per page, stop at the cap and keep partial results',async()=>{

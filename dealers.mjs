@@ -58,11 +58,12 @@ export function parseDealerPage(text,key){
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 // Read advertised next pages in order. Commit the batch only after all pages succeed.
-export async function dealerBatch(key,request=fetch,pause=wait,from){
+export async function dealerBatch(key,request=fetch,pause=wait,from,allowed=()=>true){
   const offers=new Map((from?.items||[]).map(r=>[r.url,r]))
   let idle=0,page=from?.page||1
   try{
     for(;page<=15;page++){
+      if(!allowed())throw Object.assign(Error('Paused'),{paused:true})
       const res=await request(searchURL(key,page),{signal:AbortSignal.timeout(13000)})
       if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{status:res.status})
       const html=await res.text()
@@ -80,37 +81,36 @@ export async function dealerBatch(key,request=fetch,pause=wait,from){
   return [...offers.values()]
 }
 
-// Start with the oldest checks and stop opening searches once the page budget is spent.
-// A blocked search keeps its finished pages and continues from there on the next run.
-export async function updateDealers(old={},{pages=18,until=Infinity,load=fetch,pause=wait}={}){
+// The site turns requests away after about ten in a row, so each run stops short of that.
+// An unfinished search keeps its pages and continues from there on the next run.
+export async function updateDealers(old={},{pages=8,until=Infinity,load=fetch,pause=wait}={}){
   const next=structuredClone(old)
-  for(const key of Object.keys(next)){
-    if(!key.includes('/')||searches.includes(key))continue
-    // A retired trim search is covered by its model. Read that model next so its cars stay listed.
-    const model=key.split(':')[0]
-    if(next[model])next[model].attempt=''
-    delete next[key]
-  }
+  // A retired trim search keeps its cars listed until its whole model has been read in full.
+  const retired=Object.keys(next).filter(key=>key.includes('/')&&!searches.includes(key))
+  const covered=key=>next[key.split(':')[0]]
+  for(const key of retired)if(covered(key)&&!covered(key).scope)covered(key).attempt=''
   const due=key=>next[key]?.progress?'':next[key]?.attempt||''
   const keys=searches.slice().sort((a,b)=>due(a).localeCompare(due(b)))
   let used=0
   const request=(...args)=>{used++;return load(...args)}
+  const allowed=()=>used<pages&&Date.now()<until
   for(const key of keys){
-    if(used>=pages||Date.now()>until)break
+    if(!allowed())break
     if(used)await pause(3000)
     const attempt=new Date().toISOString()
     const prior=next[key]?.progress
     const from=Date.parse(attempt)-Date.parse(prior?.started)<12*3600000?prior:undefined
     try{
-      const items=await dealerBatch(key,request,pause,from)
-      next[key]={attempt,checked:attempt,items}
+      const items=await dealerBatch(key,request,pause,from,allowed)
+      next[key]={attempt,checked:attempt,scope:'all pages',items}
       console.log(key,items.length,'matching dealer ads')
     }catch(e){
-      console.warn(key,e.message)
       const progress=e.progress&&{...e.progress,started:from?.started||attempt}
-      next[key]={...next[key],attempt,error:e.message,progress}
+      console.warn(key,e.message,progress?'on page '+progress.page:'')
+      next[key]={...next[key],attempt,error:e.paused?undefined:e.message,progress}
       if([403,429].includes(e.status))break
     }
   }
+  for(const key of retired)if(!covered(key)||covered(key).scope)delete next[key]
   return next
 }
