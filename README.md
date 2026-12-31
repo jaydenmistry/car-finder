@@ -8,11 +8,11 @@ Car Finder tracks Japanese cars across marketplaces and dealer inventories. Its 
 
 ## Inside the dashboard
 
-![Three recommended sedans with asking prices, personal scores and confidence levels](docs/dashboard.jpg)
+![Three recommended sedans with asking prices, personal scores and reliability](docs/dashboard.jpg)
 
-**[Compact list](docs/list.jpg)** · **[Desktop details](docs/details.jpg)** · **[Mobile details](docs/mobile.jpg)**
+**[Compact list](docs/list.jpg)** · **[Desktop details](docs/details.jpg)** · **[Title check](docs/verify.jpg)** · **[Mobile details](docs/mobile.jpg)**
 
-*A local scan found **743 active ads** and **41 shortlisted vehicles**. Direct inventory from seven dealer sites added **131 distinct VINs** missing from other sources. Dealers supplied **64 CARFAX links**. These counts describe one snapshot. The screenshots use a public reference point and hide city names.*
+*A local scan found **981 active ads**, **45 best matches** and **52 cars waiting on a title check**. Direct inventory from seven dealer sites added **322 distinct VINs** missing from other sources. Dealers supplied **136 CARFAX links**. These counts describe one snapshot. The screenshots use a public reference point and hide city names.*
 
 The dashboard opens on **Best matches**. **Needs a check** sits next to it and holds the cars that would qualify after one confirmation. Choose photo cards or a compact list. Each browser remembers its layout, and saved cars follow the account to every device.
 
