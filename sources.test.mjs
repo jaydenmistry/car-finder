@@ -74,9 +74,16 @@ test('a short inventory page is retried and an incomplete read is refused',async
     vin:'JTH'+String(n).padStart(14,'0'),mileage:82000,price:13900,url:'/inventory/JTH'+String(n).padStart(14,'0')})
   const page=(from,count,total=30)=>nextData({inventory:{results:Array.from({length:count},(_,i)=>car(from+i)),meta:{total}}})
   const answers=[page(0,10),page(0,25),page(25,5)]
-  assert.equal((await readInventory(site,5,async()=>answers.shift(),none)).length,30)
+  assert.equal((await readInventory(site,[],async()=>answers.shift(),none)).length,30)
   assert.equal(answers.length,0)
-  await assert.rejects(readInventory(site,5,async()=>page(0,0,30),none),/Only 0 of 30/)
+  await assert.rejects(readInventory(site,[],async()=>page(0,0,30),none),/Only 0 of 30/)
+  // Mid-refresh the site marks most of its stock for removal. Known cars wait one check before they go.
+  const mixed=(...states)=>nextData({inventory:{results:states.map((state,i)=>({...car(i),...state})),meta:{total:states.length}}})
+  const known=await readInventory(site,[],async()=>mixed({},{},{},{}),none)
+  const during=await readInventory(site,known,async()=>mixed({},{status:'remove'},{price:null},{price:25000},{status:'remove'}),none)
+  assert.deepEqual(during.map(r=>[r.vin.slice(-1),!!r.refreshing]),[['0',false],['1',true],['2',true]])
+  const later=await readInventory(site,during,async()=>mixed({},{status:'remove'},{}),none)
+  assert.deepEqual(later.map(r=>[r.vin.slice(-1),!!r.refreshing]),[['0',false],['2',false]])
   const old={items:Array(94).fill({})}
   assert.equal(collapsed(old,Array(35)),true)
   assert.equal(collapsed({...old,short:true},Array(35)),false)

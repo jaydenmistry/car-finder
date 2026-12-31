@@ -34,8 +34,9 @@ function pageData(html){
 export function parseLocalInventory(html,site=nissan){
   const inventory=pageData(html).inventory
   if(!Array.isArray(inventory.results))throw Error('Inventory layout changed')
-  const rows=[]
+  const rows=[],refreshing=[]
   for(const r of inventory.results){
+    if(r.status==='remove'||!(number(r.price)>0))refreshing.push(r.vin)
     if(r.status!=='active'||r.condition!=='Pre-owned'||r.dealer?.state!=='GA'||!r.url?.toUpperCase().includes(r.vin))continue
     const photos=[r.featuredphoto,...(r.photos||[])].filter(x=>typeof x==='string'&&x.startsWith('https://static.overfuel.com/')).slice(0,20)
     const ad=inventoryAd(site,{name:r.title,vin:r.vin,city:r.dealer.city,dealer:r.dealer.name,stock:r.stocknumber,
@@ -45,7 +46,7 @@ export function parseLocalInventory(html,site=nissan){
       hp:Number.isInteger(r.maxhorsepower)?r.maxhorsepower:undefined})
     if(ad)rows.push(ad)
   }
-  return {rows,total:inventory.meta?.total,returned:inventory.results.length}
+  return {rows,refreshing,total:inventory.meta?.total,returned:inventory.results.length}
 }
 
 // Match links within a single dealer card, even when adjacent vehicles have no report.
@@ -166,8 +167,8 @@ export async function readCards(site,request=get,pause=wait){
   }
   return rows
 }
-export async function readInventory(site,maxPages=20,request=get,pause=wait){
-  const items=[]
+export async function readInventory(site,previous=[],request=get,pause=wait,maxPages=20){
+  const items=[],refreshing=new Set()
   let read=0,total=0
   for(let page=1;page<=maxPages;page++){
     const load=async()=>parseLocalInventory(await request(site+(page>1?'/page/'+page:'')),site)
@@ -178,18 +179,23 @@ export async function readInventory(site,maxPages=20,request=get,pause=wait){
       batch=await load()
     }
     items.push(...batch.rows)
+    for(const vin of batch.refreshing)refreshing.add(vin)
     read+=batch.returned
     total=batch.total
     if(!batch.returned||read>=total)break
     await pause(800)
   }
   if(read<Math.min(total,maxPages*25)*.9)throw Error('Only '+read+' of '+total+' cars loaded')
+  // While this platform refreshes its feed, it marks cars "remove" or blanks the price for a while.
+  // A car from the last check stays through one refresh. Still marked the next time, it is gone.
+  const listed=new Set(items.map(r=>r.vin))
+  for(const old of previous)if(refreshing.has(old.vin)&&!listed.has(old.vin)&&!old.refreshing)items.push({...old,refreshing:true})
   return items
 }
 // Read only dealer-hosted pages. Fetch a few report links per rotation, reusing the
 // links already observed for unchanged VINs. CARFAX itself is opened by the buyer.
 async function readBest(previous=[]){
-  const rows=await readInventory(best)
+  const rows=await readInventory(best,previous)
   const known=new Map(previous.map(r=>[r.vin,r]))
   for(const row of rows){
     const old=known.get(row.vin)
@@ -256,7 +262,7 @@ export async function readLuxury(previous=[],pages=luxuryPages,request=get,pause
 }
 export const localFeeds={
   'Atlanta Car Cruiser':readCruiser,
-  'Nissan of Marietta':()=>readInventory(nissan),
+  'Nissan of Marietta':previous=>readInventory(nissan,previous),
   '1st Choice Autos':()=>readCards(choice),
   'VC Cars Gwinnett':()=>readCards(vc),
   'Georgia Car Company':()=>readCards(georgia),
