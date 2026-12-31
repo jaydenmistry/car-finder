@@ -29,6 +29,10 @@ test('news covers fresh matches, real price drops, confirmed titles and lost sav
   const rows=[car(1,{price:14850}),car(2),car(3,{checks:{clean:true}}),car(4,{inactive:true}),car(5),
     car(6,{fresh:false,track:{first:old,last:now,baseline:false}}),car(7,{fresh:false,track:{first:now,last:now,baseline:true}}),car(8,{price:19999,miles:149000,hp:180,name:'2017 Lexus IS 250'})]
   assert.deepEqual(kinds(news(rows,seen,[car(4).url])).sort(),[['best','2'],['best','5'],['drop','1'],['gone','4']])
+  // The cheapest listing of a car counts even when another one ranks first.
+  const pair=price=>[car(1),car(1,{url:'https://example.org/other',price,rating:'HIGH'})]
+  assert.deepEqual(kinds(news(pair(14500),seen)),[['drop','other']])
+  assert.equal(news(pair(14500),new Map())[0].low,14500)
   // A cheaper offer that vanishes and returns is not a second discount, and small changes stay quiet.
   assert.deepEqual(kinds(news([car(1,{price:15400})],seen)),[])
   assert.deepEqual(kinds(news([car(1,{price:14920})],seen)),[])

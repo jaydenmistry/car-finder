@@ -26,17 +26,21 @@ export function hostedRows(rows,{checks,alerts}){
 const arrived=row=>row.fresh||row.track&&!row.track.baseline&&Date.now()-Date.parse(row.track.first)<3*86400000
 // A message is worth sending when a car newly qualifies, gets cheaper, or disappears after being saved.
 export function news(rows,seen,saved=[]){
-  const cars=new Map(),events=[],ranked=sortMatches(rows)
+  const cars=new Map(),cheapest=new Map(),events=[],ranked=sortMatches(rows)
   for(const row of ranked){
-    if(row.inactive||row.sold||cars.has(vehicleKey(row)))continue
+    const key=vehicleKey(row)
+    // The first car in line is not always the cheapest listing of that VIN, so follow the lowest ask separately.
+    if(!row.inactive&&!row.sold&&row.group!=='avoid'&&!(cheapest.get(key)?.price<=row.price))cheapest.set(key,row)
+    if(row.inactive||row.sold||cars.has(key))continue
     const kind=shortlist(row)?'best':openCheck(row)?'check':saved.includes(row.url)?'saved':null
-    if(kind)cars.set(vehicleKey(row),{key:vehicleKey(row),row,kind})
+    if(kind)cars.set(key,{key,row,kind})
   }
   for(const car of cars.values()){
-    const before=seen.get(car.key),{row,kind}=car
+    const before=seen.get(car.key),{row,kind}=car,offer=cheapest.get(car.key)||row
+    car.low=offer.price
     if(!before)events.push({...car,quiet:!arrived(row)||!(kind==='best'||kind==='check'&&rank(row).score>=65)})
     // Compare with the lowest ask so far. An offer that drops out for a day must not look like a new discount.
-    else if(row.price<=before.price-100)events.push({...car,kind:'drop',was:before.price})
+    else if(offer.price<=before.price-100)events.push({...car,row:offer,kind:'drop',was:before.price})
     // A site has now confirmed the title. If a reviewer did, they already know.
     else if(kind==='best'&&before.kind!=='best')events.push({...car,quiet:!!(row.checks?.clean||row.checks?.minor)})
   }
@@ -84,8 +88,8 @@ export async function post(webhook,message,request=fetch,pause=ms=>new Promise(r
 // Announce, then remember. A failed message stays unremembered and goes out after the next scan.
 export async function announce({webhook,origin,rows,store,saved=[],send=message=>post(webhook,message)}){
   const seen=store.notices(),events=news(rows,seen,saved)
-  const remember=list=>store.remember(list.map(({key,row,kind})=>({key,kind:kind==='drop'?seen.get(key).kind:kind,
-    price:Math.min(row.price,seen.get(key)?.price??Infinity)})))
+  const remember=list=>store.remember(list.map(({key,row,kind,low=row.price})=>({key,kind:kind==='drop'?seen.get(key).kind:kind,
+    price:Math.min(low,seen.get(key)?.price??Infinity)})))
   if(!seen.has('connected')){
     const best=events.filter(e=>e.kind==='best')
     await send({content:'Car Finder is connected. It is watching '+best.length+' best matches and '+events.filter(e=>e.kind==='check').length+
