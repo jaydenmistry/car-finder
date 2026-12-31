@@ -3,21 +3,33 @@ function rankPanel(row){
  const amount=score.savings
  const compare=score.benchmark?
    '<strong>'+money(score.benchmark)+'</strong> · '+esc(score.source)+'<br>'+
-   (amount?money(Math.abs(amount))+(amount>0?' below':' above')+' reference':'At reference'):
+   (Math.abs(amount)/score.benchmark<fairGap?'About the same as similar cars':money(Math.abs(amount))+(amount>0?' below':' above')+' the estimate')+
+   (row.rating?' · '+esc(row.source)+' rates the price '+esc(row.rating.toLowerCase()):''):
    row.rating?esc(row.rating.toLowerCase())+' price per '+esc(row.source):'No reliable estimate'
- const count=score.count
+ const count=score.count,dealers=row.market?.dealers
  return '<section class="rankPanel"><h3>Personal match <span>'+score.score+' / 100</span></h3>'+
    '<div class="scoreLine"><strong>'+score.verdict+'</strong><span>'+score.confidence+' confidence</span></div>'+
-   '<p>'+compare+'</p><p class="sub">'+count+' comparable VIN'+(count===1?'':'s')+' in the last 90 days. '+
-   (count>=3?'Median of recent asking prices for similar cars. Sale prices are unknown.':'At least three are needed for a local estimate.')+'</p>'+
+   '<p>'+compare+'</p><p class="sub">'+count+' comparable '+(dealers?'dealer ':'')+'car'+(count===1?'':'s')+' in the last 90 days. '+
+   (count>=3?'Middle of their asking prices after adjusting each one to this car’s year and mileage. '+(dealers?'Private sellers usually ask a little less than dealers.':'Sale prices are unknown.'):'At least three are needed for a local estimate.')+'</p>'+
+   (score.cheap?'<p class="caution">'+icon('alert')+'<span>Priced '+Math.round(amount/score.benchmark*100)+'% under similar cars. Find out why before you drive over. Ask about the title, accidents, a required down payment and extra fees.</span></p>':'')+
    (count?'<details><summary>Compare asking prices</summary><ul class="points">'+row.comparables.map(c=>
-     '<li><span>'+anchor(c.url,c.name+' ↗')+'<br>'+num(c.miles)+' mi · '+(c.inactive?'Archived':'Seen')+' '+date(c.last.slice(0,10))+'</span><b>'+money(c.price)+'</b></li>').join('')+
-     '</ul><p class="sub">Within two model years and 25,000 miles. Each VIN counts once. Confirm options and fees.</p></details>':'')+
+     '<li><span>'+anchor(c.url,c.name+' ↗')+'<br>'+num(c.miles)+' mi · '+(c.inactive?'Archived':'Seen')+' '+date(c.last.slice(0,10))+(c.clean?'':' · Title unconfirmed')+'<br>Adjusted to '+money(c.adjusted)+'</span><b>'+money(c.price)+'</b></li>').join('')+
+     '</ul><p class="sub">The nearest nine cars within four model years and 50,000 miles, with a similar trim and engine. Each VIN counts once. Confirm options and fees.</p></details>':'')+
    '<details><summary>How this score works</summary><ul class="points">'+score.parts.map(([label,n,max])=>
     '<li>'+esc(label)+'<b class="'+(n<0?'warn':'good')+'">'+n+(max?' / '+max:'')+'</b></li>').join('')+'</ul>'+
    (score.adjustment?'<p class="sub">The $2,000 Lexus preference only affects affordability. Prices and savings use the actual ask.</p>':'')+
    (!row.hp?'<p class="sub">Horsepower unavailable at scan time. Performance uses engine and model clues when available.</p>':'')+
+   '<p class="sub">Confidence is '+score.confidence.toLowerCase()+'. It rises with nearby comparisons, an accident report and verified service records.</p>'+
    '<p class="sub">The score reflects the last scan and shared checks. Opening a listing may reveal more recent information. Confirm fees, condition and equipment with the seller.</p></details></section>'
+}
+function reliabilityPanel(row){
+ const {points,label,known}=rank(row).reliability
+ const recalls=row.vin&&!row.manual?anchor('https://www.nhtsa.gov/recalls?vin='+row.vin,'Check open recalls ↗','button'):''
+ return '<section class="reliability"><h3>Reliability <span>'+points+' / 20</span></h3><p><strong>'+label+'</strong>'+
+   (known.length?'':'. No confirmed defect listed for this model and engine.')+'</p>'+
+   known.map(d=>'<div class="issue"><p>'+esc(d.text)+'</p><p>'+esc(d.ask)+' '+anchor(d.source,'Source ↗')+'</p></div>').join('')+
+   (recalls?'<div class="reportLinks">'+recalls+'</div>':'')+
+   '<p class="sub">Brands start in the order of Consumer Reports’ used-car survey. Points come off for defects confirmed by a recall, bulletin, warranty extension or settlement. Complete service records add three back. An inspection still matters more than the badge.</p></section>'
 }
 function historyTools(row){
  const links=reportLinks(row).map(([label,url])=>anchor(url,label+' ↗','button')).join('')
@@ -26,7 +38,7 @@ function historyTools(row){
  return '<div class="reportLinks">'+links+'</div>'+
    (!row.vin?'<p class="sub">Ask for the VIN before requesting a report.</p>':'')+
    (check?.updated?'<p class="sub">Shared check · '+stamp(check.updated)+' ET'+
-     (check.service?' · Full service records':'')+(check.minor?' · Minor repair documented':'')+(check.clean?' · Clean title checked':'')+'</p>':'')+
+     (check.service?' · Full service records':'')+(check.minor?' · Minor repair documented':'')+(check.clean?' · Clean title checked'+(proofs[check.proof]?' with '+proofs[check.proof]:''):'')+'</p>':'')+
    '<button data-report>Read report text</button>'+(actions?'<button data-checks>Review records</button>':'')
 }
 function readReport(row){
@@ -37,6 +49,82 @@ function readReport(row){
  $('summarize').onclick=()=>{
    $('findings').innerHTML=summarizeReport($('reportText').value,row.vin).map(note=>'<p>'+esc(note)+'</p>').join('')
  }
+}
+
+// Shared checks travel together. Send the full set with one change applied.
+async function saveChecks(row,patch){
+ const checks=row.checks||{}
+ const body={url:row.url,key:vehicleKey(row),version:checks.updated||0,proof:checks.proof}
+ for(const key of ['service','clean','minor','flagged'])body[key]=!!checks[key]
+ const response=await privateFetch('/checks',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'checks'},body:JSON.stringify({...body,...patch})})
+ if(response.ok){shared=await response.json();changed();coverage();draw();return ''}
+ if(response.status===409){await poll();return 'Someone else updated this car. Close it and open it again before saving.'}
+ return response.status===400?'This car has a title brand or history warning on another site, so it can’t be confirmed here.':'Could not save the check. Refresh and try again.'
+}
+let hideToast
+function toast(message,undo){
+ clearTimeout(hideToast)
+ $('toast').innerHTML='<span>'+esc(message)+'</span>'+(undo?'<button>Undo</button>':'')
+ $('toast').hidden=false
+ if(undo)$('toast').querySelector('button').onclick=async()=>{$('toast').hidden=true;await undo()}
+ hideToast=setTimeout(()=>{$('toast').hidden=true},9000)
+}
+function findCar(row){return all().find(r=>r.url===row.url)||row}
+
+function verifyTitle(row){
+ const personal=!live||row.manual
+ const links=[hasReport(row)?anchor(row.carfax,'Open CARFAX report ↗','button'):'',
+   anchor('https://vehiclehistory.bja.ojp.gov/nmvtis_vehiclehistory','Approved title reports ↗','button'),
+   anchor('https://www.nicb.org/vincheck','Free theft and salvage check ↗','button')].join('')
+ modal('Verify the title','<p>'+esc(row.name)+' · '+money(row.price)+'</p>'+
+  (row.vin?'<div class="vinRow"><code>'+row.vin+'</code><button id="copyVin">Copy VIN</button></div>':'<p class="caution">'+icon('alert')+'<span>No VIN in this ad. Ask the seller for it first.</span></p>')+
+  '<ol class="steps"><li><strong>Run the VIN.</strong> Look for salvage, rebuilt, flood, lemon or theft brands from any state.<div class="reportLinks">'+links+'</div></li>'+
+  '<li><strong>Match the car.</strong> The VIN on the dash, the door jamb and the title must be the same.</li>'+
+  '<li>'+(row.owner?'<strong>Match the seller.</strong> The name on the title should match their ID, with no lien still open.':'<strong>See the title.</strong> Ask the dealer for a photo of both sides, or a written statement that it is clean.')+'</li></ol>'+
+  '<form id="titleCheck"><fieldset><legend>What did you check?</legend>'+Object.entries(proofs).map(([key,label],i)=>
+    '<label><input type="radio" name="proof" value="'+key+'"'+(i?'':' checked')+'>'+label+'</label>').join('')+'</fieldset>'+
+  '<p id="reviewStatus" role="status"></p><div class="actions"><button class="primary" id="verified">Title is clean</button>'+
+  (personal?'':'<button type="button" class="danger" id="badTitle">Found a problem</button>')+'</div></form>'+
+  '<p class="sub">'+(personal?'This records your check on this browser.':'Everyone who signs in sees this check. You can undo it from the car’s details.')+' A seller’s word alone is not enough.</p>')
+ if($('copyVin'))$('copyVin').onclick=async()=>{
+   try{await navigator.clipboard.writeText(row.vin);$('copyVin').textContent='Copied'}catch{$('copyVin').textContent='Select and copy'}
+ }
+ const finish=async(patch,done)=>{
+   for(const b of $('titleCheck').querySelectorAll('button'))b.disabled=true
+   let problem=''
+   try{problem=await saveChecks(row,patch)}catch{problem='Unable to reach the tracker.'}
+   if(problem){
+     if(!$('reviewStatus'))return
+     $('reviewStatus').textContent=problem
+     for(const b of $('titleCheck').querySelectorAll('button'))b.disabled=false
+     return
+   }
+   $('modal').close()
+   if(drawer.open)closeListing()
+   done()
+ }
+ $('titleCheck').onsubmit=e=>{
+   e.preventDefault()
+   const known=saved.includes(row.url)
+   const keep=()=>{saved=[...new Set([...saved,row.url])]}
+   const undo=()=>{if(!known)saved=saved.filter(url=>url!==row.url);return undoTitle(row)}
+   const result=()=>shortlist(findCar(row))?'Title confirmed. The car is saved and in Best matches.':'Title confirmed. The car is in Saved.'
+   if(personal){
+     confirmed=[...new Set([...confirmed,row.url])]
+     keep();persist();$('modal').close()
+     if(drawer.open)closeListing()
+     draw();toast(result(),undo);return
+   }
+   finish({clean:true,proof:e.target.elements.proof.value},()=>{keep();persist();draw();toast(result(),undo)})
+ }
+ if($('badTitle'))$('badTitle').onclick=()=>finish({clean:false,proof:undefined,flagged:true},()=>toast('Placed on hold. It stays out of Best matches.',()=>saveChecks(findCar(row),{flagged:false})))
+}
+async function undoTitle(row){
+ const car=findCar(row)
+ confirmed=confirmed.filter(url=>url!==row.url)
+ persist()
+ const problem=car.checks?.clean?await saveChecks(car,{clean:false,proof:undefined}):''
+ draw();toast(problem||'Title check removed.')
 }
 
 function editRecords(row,current){
@@ -53,25 +141,18 @@ function editRecords(row,current){
   '<p id="reviewStatus" role="status"></p><button class="primary">Save shared checks</button></form>')
  $('records').onsubmit=async e=>{
    e.preventDefault()
-   const form=e.target,button=form.querySelector('button'),status=$('reviewStatus')
-   const payload={url:row.url,key:vehicleKey(row),version:checks.updated||0}
+   const form=e.target,button=form.querySelector('button'),status=$('reviewStatus'),patch={}
    for(const key of ['service','clean','minor','flagged']){
      const input=form.elements[key]
-     payload[key]=input.checked&&!input.disabled
+     patch[key]=input.checked&&!input.disabled
    }
    button.disabled=true
    try{
-     const res=await privateFetch('/checks',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'checks'},body:JSON.stringify(payload)})
-     if(!res.ok){
-       status.textContent=res.status===409?'Someone else updated this car. Close and reopen the listing before saving.':'Could not update the records. Refresh and try again.'
-       await poll()
-       return
-     }
-     shared=await res.json()
-     coverage();draw()
-     if(form.isConnected&&$('modal').open){
+     const problem=await saveChecks(row,patch)
+     status.textContent=problem
+     if(!problem&&form.isConnected&&$('modal').open){
        $('modal').close()
-       closeListing()
+       if(drawer.open)closeListing()
      }
    }catch{status.textContent='Unable to reach the tracker.'}
    finally{button.disabled=false}

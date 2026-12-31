@@ -5,9 +5,11 @@ import { files } from './paths.mjs'
 import { workerEnv } from './worker-env.mjs'
 import { listingDetails } from './listing.mjs'
 import { createAuth, readJSON } from './auth.mjs'
+import { savedLists } from './saves.mjs'
 import { openAccounts, appOrigin } from './accounts.mjs'
 import { githubOAuth, nonce } from './github.mjs'
 import { createServer } from 'node:http'
+import { gzip } from 'node:zlib'
 import { readFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -47,6 +49,7 @@ for(const [route,file,type] of [
   ['/regular.woff2','public/inter-tight-latin-wght-normal.woff2','font/woff2'],
   ['/italic.woff2','public/inter-tight-latin-wght-italic.woff2','font/woff2']
 ])assets.set(route,{data:await readFile(file),type})
+const photos=new Map(JSON.parse(await readFile('review.json','utf8')).filter(r=>r.file).map(r=>['/'+r.file,r.file]))
 const initial=await readOr(files.tracking,{})
 lastAttempt=Date.parse(initial.updated)||0
 
@@ -63,9 +66,12 @@ const server=createServer(async (req,res)=>{
   const scriptNonce=nonce()
   const send=(code,body,type='application/json')=>{
     res.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' 'nonce-${scriptNonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
-    res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',
+    const text=type==='application/json'?JSON.stringify(body):body
+    const zip=text.length>2000&&/\bgzip\b/.test(req.headers['accept-encoding']||'')
+    res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',...(zip?{'Content-Encoding':'gzip'}:{}),
       'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'})
-    res.end(type==='application/json'?JSON.stringify(body):body)
+    if(zip)gzip(text,(error,data)=>error?res.destroy(error):res.end(data))
+    else res.end(text)
   }
   if(req.method==='GET' && req.url==='/healthz')return send(200,{ok:true})
   const hostHeader=req.headers.host?.toLowerCase()
@@ -108,13 +114,27 @@ const server=createServer(async (req,res)=>{
       if(req.headers.origin!==origin||req.headers['x-car-finder']!=='checks')return send(403,{})
       let update
       try{update=await readJSON(req)}catch{return send(400,{})}
-      const {url,service,minor,clean,flagged,version}=update
-      if(typeof url!=='string'||![service,minor,clean,flagged].every(v=>typeof v==='boolean')||!Number.isSafeInteger(version))return send(400,{})
+      const {url,service,minor,clean,flagged,version,proof}=update
+      if(typeof url!=='string'||![service,minor,clean,flagged].every(v=>typeof v==='boolean')||!Number.isSafeInteger(version)||
+        proof!==undefined&&!['report','nmvtis','paper'].includes(proof))return send(400,{})
       const row=(await snapshot()).rows.find(r=>r.url===url)||accounts.shared().alerts.find(r=>r.complete&&r.url===url)
       if(!row||row.inactive||row.sold||vehicleKey(row)!==update.key)return send(404,{})
       if(minor&&(row.accidents!==1||row.serious)||((clean||minor)&&(row.group==='avoid'||titleRisk(row))))return send(400,{})
-      if(!accounts.review(update.key,{service,minor,clean,flagged},version))return send(409,{})
+      if(!accounts.review(update.key,{service,minor,clean,flagged,proof:clean?proof:undefined},version))return send(409,{})
       return send(200,{...accounts.shared(),version:accounts.sharedVersion()})
+    }
+    if(path==='/saves'){
+      if(req.method==='GET')return send(200,accounts.saves(user.id))
+      if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-car-finder']!=='saves')return send(403,{})
+      let lists
+      try{lists=savedLists(await readJSON(req))}catch{return send(400,{})}
+      const updated=accounts.storeSaves(user.id,lists.data,lists.expected)
+      return updated?send(200,{updated}):send(409,accounts.saves(user.id))
+    }
+    if(req.method==='GET'&&photos.has(path)){
+      const data=await readFile(photos.get(path))
+      res.writeHead(200,{'Content-Type':'image/'+(path.endsWith('webp')?'webp':'jpeg'),'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'})
+      return res.end(data)
     }
     if(path==='/listing'&&req.method==='POST'){
       if(req.headers.origin!==origin||req.headers['x-car-finder']!=='listing')return send(403,{})
@@ -141,7 +161,7 @@ const server=createServer(async (req,res)=>{
     if(req.method!=='GET')return send(405,{})
     if(dashboard){
       const profile=JSON.stringify(auth.profile(user)).replaceAll('<','\\u003c')
-      const html=(await readFile(files.index,'utf8'))
+      const html=(await readFile(files.dashboard,'utf8'))
         .replace('<script>','<script src="/webauthn.js"></script><script src="/auth.js"></script><script defer src="/account.js"></script><script nonce="'+scriptNonce+'">')
         .replace('/*ACCOUNT*/null',()=>profile)
       return send(200,html,'text/html')
@@ -149,7 +169,7 @@ const server=createServer(async (req,res)=>{
     if(req.url==='/data')return send(200,await snapshot())
     if(req.url==='/status'){
       const state=await readOr(files.tracking,{})
-      return send(200,{busy,failed,ownerSearch:!!apiKey,usage:usage(),shared:accounts.sharedVersion(),alertsEnabled:alertToken?.length>=32,account:user.id,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
+      return send(200,{busy,failed,ownerSearch:!!apiKey,usage:usage(),shared:accounts.sharedVersion(),saves:accounts.saves(user.id).updated,alertsEnabled:alertToken?.length>=32,account:user.id,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
     }
     send(404,{})
   }catch{console.error('Request failed');send(503,{error:'Unable to complete this request.'})}

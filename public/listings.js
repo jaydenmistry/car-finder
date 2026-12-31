@@ -24,35 +24,37 @@ const paths={
 }
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'}
 const views={
- best:['Best matches','spark','At least 60 points with a clean title report, strong trim or performance and no unresolved history flags. One documented minor accident costs four points.'],
+ best:['Best matches','spark','At least 60 points with a clean title, strong trim or performance and no unresolved history flags. One documented minor accident costs four points.'],
+ check:['Needs a check','shield','One confirmation away from Best matches. Check the title or the repair receipts, then record it on the car.'],
  all:['All listings','car','All current offers except owner ads awaiting title review. Flagged listings are labeled.'],
- fresh:['New this week','clock','Newly tracked in the past seven days, excluding the initial scan.'],
+ fresh:['New this week','clock','Listed in the past seven days. Sites without a listing date count from the first time the tracker saw the car.'],
  drops:['Price drops','drop','The latest price cut on each ad in the last seven days.'],
- saved:['Saved cars','bookmark','Saved on this browser. Save two cars to compare prices and mileage.'],
+ saved:['Saved cars','bookmark','Kept with your account. Save two cars to compare them side by side.'],
  owners:['Private owners','user','Check the VIN and title before moving an owner ad to Saved.'],
  picks:['Marketplace','','Reviewed Facebook listings. Check the original ad for availability.'],
  inbox:['Unreviewed','','Indexed ads and your manual additions. Verify the title and cash price.'],
  dealer:['Dealers','','TrueCar and local dealer inventory. Check each title and history report.'],
  direct:['Direct dealers','','Offers from dealership websites. Some have a dealer-provided CARFAX link.'],
  review:['History review','','Accidents, damage and concerns flagged by a reviewer. Inspect the records before considering these cars.'],
- pending:['Check title','','Title status is unclear. Request the VIN and check the title.'],
+ pending:['Unconfirmed titles','','Dealer cars without a title report. Request the VIN and check the title.'],
  other:['Other sites','','Reviewed Craigslist listings. Confirm availability with the seller.'],
  avoid:['Flagged','','History, mileage, modifications or availability need a closer look.'],
  past:['Archived','','Sold or missing listings. A missing listing may return.']
 }
-const extraViews=Object.keys(views).slice(6)
-const tabs={best:'Best matches',all:'All',fresh:'New',drops:'Drops'}
+const extraViews=Object.keys(views).slice(7)
+const tabs={best:'Best',check:'Check',all:'All',fresh:'New',drops:'Drops'}
 const compact=matchMedia('(max-width:700px)')
 const ago=value=>{
   const minutes=Math.max(0,Math.floor((Date.now()-Date.parse(value))/60000))
   return minutes<1?'just now':minutes<60?minutes+'m ago':minutes<1440?Math.floor(minutes/60)+'h ago':Math.floor(minutes/1440)+'d ago'
 }
-const safePhoto=url=>typeof url==='string'&&/^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(url)
+const safePhoto=url=>typeof url==='string'&&/^(https:\/\/|\/photos\/|data:image\/(jpeg|png|webp);base64,)/.test(url)
 const photoTag=(url,name)=>safePhoto(url)?'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(url)+'" alt="'+esc(name)+'">':''
 const fallback=()=>'<span class="noPhoto">'+icon('car')+'Photo unavailable</span>'
 const fmtCity=row=>esc(row.city?.replace(/\b[a-z]/g,c=>c.toUpperCase()))+' · '+Math.round(row.distance)+' mi away'
-const titleText=r=>r.checks?.clean&&!titleRisk(r)?'Title checked by team':r.titleWarnings?.length?r.titleWarnings.join(' · '):r.verified?'Title checked by you':
- r.owner?(r.claimedClean?'Seller claims clean · Verify title':'Verify title'):r.clean?'Clean title reported':r.titleStatus||'Title unknown'
+const proofs={report:'CARFAX or AutoCheck',nmvtis:'NMVTIS report',paper:'Paper title'}
+const titleText=r=>r.checks?.clean&&!titleRisk(r)?'Title checked'+(proofs[r.checks.proof]?' · '+proofs[r.checks.proof]:''):r.titleWarnings?.length?r.titleWarnings.join(' · '):r.verified?'Title checked by you':
+ r.owner?(r.claimedClean?'Seller claims clean · Verify title':'Verify title'):r.clean?(r.titleSource?'Clean title on '+r.titleSource:'Clean title reported'):r.titleStatus||'Title unconfirmed'
 const isRisk=r=>r.checks?.flagged||r.damage||r.accidents>0||r.group==='avoid'||r.titleWarnings?.length
 const active=r=>!r.inactive&&!r.sold
 function priceHint(r){
@@ -63,7 +65,8 @@ function priceHint(r){
  const ref=r.market?.median||r.localRef||r.guide
  if(ref){
    const diff=ref-r.price
-   return [(diff===0?'At':money(Math.abs(diff))+(diff>0?' below':' over'))+' '+(r.market?.median?'local median':r.localRef?'local ask':r.manual?'reference':'KBB'),diff<0?'warn':'good']
+   if(Math.abs(diff)/ref<fairGap)return ['Fair price','muted']
+   return [money(Math.abs(diff))+(diff>0?' under ':' over ')+(r.market?.median?r.market.dealers?'dealer asks':'similar cars':r.localRef?'local ask':r.manual?'reference':'KBB'),diff<0?'warn':'good']
  }
  if(r.rating&&['GREAT','EXCELLENT','HIGH','FAIR'].includes(r.rating))return [r.rating[0]+r.rating.slice(1).toLowerCase()+' price',r.rating==='HIGH'?'warn':r.rating==='FAIR'?'muted':'good']
  return r.fresh?['New this week','good']:['','']
@@ -81,20 +84,25 @@ function card(r,i){
  const caution=isRisk(r)
  const match=rank(r)
  const condition=r.sold?'Sold':r.inactive?'Archived':r.checks?.flagged?'Review hold':minorRepair(r)?'Minor accident · −4 pts':caution?(r.damage||r.accidents>0?'Damage or accident reported':'Flagged listing'):titleText(r)
+ const todo=openCheck(r),dependable=match.reliability
  return '<article data-card="'+i+'"><figure>'+fallback()+photoTag(r.photo,r.name)+
   '<span class="source">'+esc(r.source)+'</span></figure>'+pinButton(r,i)+
   '<div class="pad"><div class="identity"><h2><button class="open" data-open="'+i+'" aria-haspopup="dialog">'+esc(r.name)+'</button></h2>'+
   '<div class="meta"><span>'+icon('gauge')+num(r.miles)+' mi</span><span>'+icon('pin')+fmtCity(r)+'</span></div></div>'+
   '<div class="ask"><strong>'+money(r.price)+'</strong>'+badge(r)+'</div>'+
-  '<div class="matchRow"><b>'+match.score+' <small>/ 100</small></b><span>'+match.verdict+'</span><span>'+match.confidence+' confidence</span></div>'+
-  '<div class="foot"><span class="condition '+(caution||r.owner&&!r.verified?'warn':'')+'">'+icon(caution?'alert':r.clean?'shield':'info')+esc(condition)+'</span>'+
+  '<div class="matchRow"><b>'+match.score+' <small>/ 100</small></b><span>'+match.verdict+'</span><span class="'+(dependable.points<10?'warn':dependable.points>=17?'good':'')+'" title="'+esc(dependable.label)+'">Reliability '+dependable.points+'/20</span></div>'+
+  '<div class="foot">'+(todo?'<button class="todo" data-todo="'+i+'">'+icon('shield')+(todo==='title'?'Verify title':'Check repair receipts')+'</button>':
+    '<span class="condition '+(caution||r.owner&&!r.verified?'warn':'')+'">'+icon(caution?'alert':r.clean?'shield':'info')+esc(condition)+'</span>')+
   '<span class="go">Details '+icon('arrow')+'</span></div></div></article>'
 }
 function comparison(){
  const ref=shown[0]
  const diff=(n,format)=>!n?'—':(n>0?'+':'−')+format(Math.abs(n))
- return '<table><caption>Compared with the first car in this list</caption><thead><tr><th>Car</th><th>Ask</th><th>Difference</th><th>Mileage</th><th>Difference</th><th>Title</th><th>Last seen</th></tr></thead><tbody>'+
- shown.map((r,i)=>'<tr><td><button data-open="'+i+'">'+esc(r.name)+'</button></td><td>'+money(r.price)+'</td><td class="diff">'+diff(r.price-ref.price,money)+'</td><td>'+num(r.miles)+'</td><td class="diff">'+diff(r.miles-ref.miles,num)+'</td><td>'+esc(r.sold?'Sold':r.group==='avoid'?'Flagged':titleText(r))+'</td><td>'+stamp(r.track?.last)+'</td></tr>').join('')+'</tbody></table>'
+ return '<table><caption>Compared with the first car in this list</caption><thead><tr><th>Car</th><th>Score</th><th>Ask</th><th>Difference</th><th>Mileage</th><th>Difference</th><th>Power</th><th>Reliability</th><th>Title</th><th>Last seen</th></tr></thead><tbody>'+
+ shown.map((r,i)=>{
+   const match=rank(r)
+   return '<tr><td><button data-open="'+i+'">'+esc(r.name)+'</button></td><td>'+match.score+'</td><td>'+money(r.price)+'</td><td class="diff">'+diff(r.price-ref.price,money)+'</td><td>'+num(r.miles)+'</td><td class="diff">'+diff(r.miles-ref.miles,num)+'</td><td>'+(r.hp?num(r.hp)+' hp':'—')+'</td><td>'+match.reliability.points+' / 20</td><td>'+esc(r.sold?'Sold':r.group==='avoid'?'Flagged':titleText(r))+'</td><td>'+stamp(r.track?.last)+'</td></tr>'
+ }).join('')+'</tbody></table>'
 }
 function reset(){
  for(const s of document.querySelectorAll('.toolbar select'))s.selectedIndex=0
@@ -104,6 +112,7 @@ function group(row,id,beforeFirstScan){
  if(id==='saved')return row.group!=='owners'&&saved.includes(row.url)
  if(id==='past')return !active(row)
  if(!active(row))return false
+ if(id==='check')return !!openCheck(row)
  if(row.group==='owners')return id==='owners'
  if(id==='best')return shortlist(row,{beforeFirstScan})
  if(id==='all')return true
@@ -114,22 +123,40 @@ function group(row,id,beforeFirstScan){
  if(id==='fresh'||id==='drops')return row.group!=='avoid'&&(id==='fresh'?row.fresh:row.drop)
  return row.group===id
 }
+// Every word has to appear, in any order. "es350" finds "ES 350" and "v6" finds "V-6".
+function found(row,words){
+ const text=[row.name,row.trim,row.engine,row.city,row.vin,row.dealer,row.source].join(' ').toLowerCase()
+ const joined=text.replace(/[\s-]+/g,'')
+ return words.every(word=>text.includes(word)||joined.includes(word.replaceAll('-','')))
+}
+// Draw the first cards right away and the rest as the page scrolls.
+const batch=48
+let limit=batch
+function drawMore(){
+ if(limit>=shown.length)return
+ const start=limit
+ limit+=batch
+ $('grid').insertAdjacentHTML('beforeend',shown.slice(start,limit).map((r,i)=>card(r,start+i)).join(''))
+ $('showMore').hidden=limit>=shown.length
+}
+function filterChanged(){limit=batch;draw()}
 function draw(){
  $('ownersPanel').hidden=tab!=='owners'
  ownerHint()
  const allRows=all()
  const term=$('term').value.toLowerCase().trim()
+ const words=term.split(/\s+/).filter(Boolean)
  const rows=allRows.filter(r=>
   (!$('site').value||$('site').value===r.source)&&
   (!$('history').value||($('history').value==='carfax'?hasReport(r):
     r.clean&&($('history').value==='clean'||r.accidents===0&&!r.damage&&!needsReview(r))))&&
   r.price<=+$('price').value&&r.distance<=+$('range').value&&r.miles<=+$('miles').value&&
   (!$('style').value||($('style').value==='Sedan')===(r.body==='Sedan'))&&
-  [r.name,r.city,r.vin,r.trim,r.dealer].join(' ').toLowerCase().includes(term))
+  found(r,words))
  const beforeFirstScan=!data.updated&&!data.rows.some(r=>r.track)
  const filter=id=>{
    const matches=rows.filter(x=>group(x,id,beforeFirstScan))
-   if(id!=='best')return matches
+   if(id!=='best'&&id!=='check')return matches
    const best=new Map()
    for(const x of sortMatches(matches))if(!best.has(vehicleKey(x)))best.set(vehicleKey(x),x)
    return [...best.values()]
@@ -160,7 +187,7 @@ function draw(){
  else if(sort==='guide')shown.sort((a,b)=>(b.guide?b.guide-b.price:-1e6)-(a.guide?a.guide-a.price:-1e6))
  else if(sort==='cuts'||(tab==='drops'&&sort==='default'))shown.sort((a,b)=>(b.drop||0)-(a.drop||0))
  else if(sort!=='default')shown.sort((a,b)=>a[sort]-b[sort])
- else if(tab==='fresh')shown.sort((a,b)=>b.track.first.localeCompare(a.track.first))
+ else if(tab==='fresh')shown.sort((a,b)=>(b.seen||b.track?.first||'').localeCompare(a.seen||a.track?.first||''))
  else shown=sortMatches(shown)
  const n=[...document.querySelectorAll('.toolbar select')].filter(s=>s.id!=='sort'&&s.selectedIndex>0).length
  $('filterCount').textContent=n||''
@@ -172,15 +199,16 @@ function draw(){
  $('listMode').setAttribute('aria-pressed',layout==='list')
  $('compare').innerHTML=tab==='saved'&&shown.length>=2?comparison():''
  $('grid').className=layout
- const empty={saved:'No cars saved yet',drops:'No price drops this week',fresh:'No new listings this week',best:'No current matches',past:'No archived cars'}
- $('grid').innerHTML=shown.map(card).join('')||'<div id="blank">'+icon('car')+'<h2>'+esc(term||n?'No results':empty[tab]||'No listings here')+'</h2><p>'+
+ const empty={check:'Nothing waiting on a check',saved:'No cars saved yet',drops:'No price drops this week',fresh:'No new listings this week',best:'No current matches',past:'No archived cars'}
+ $('showMore').hidden=shown.length<=limit
+ $('grid').innerHTML=shown.slice(0,limit).map(card).join('')||'<div id="blank">'+icon('car')+'<h2>'+esc(term||n?'No results':empty[tab]||'No listings here')+'</h2><p>'+
   (term||n?'Try a different search or clear the filters.':tab==='saved'?'Select the bookmark on a car to save it for comparison.':'Browse all listings or check back after the next scan.')+
   '</p>'+(term||n?'<button data-reset>Clear filters</button> ':'')+'<button data-browse>Browse all listings</button></div>'
 }
 function choose(id){
  tab=id
  $('queues').hidden=true
- draw()
+ filterChanged()
  const chosen=extraViews.includes(id)?$('more'):$('stats').querySelector('[aria-pressed=true]')
  if(chosen)$('stats').scrollLeft=Math.max(0,chosen.offsetLeft-15)
 }
@@ -209,16 +237,23 @@ function initDashboard(){
    if(b?.dataset.nav==='discover'||e.target.closest('.brand')){
      e.preventDefault();reset();choose('best')
    }
-   if(b?.hasAttribute('data-reset')){reset();draw()}
+   if(b?.hasAttribute('data-reset')){reset();filterChanged()}
    if(b?.hasAttribute('data-browse')){reset();choose('all')}
  })
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('queues').hidden){closeMenu();$('more').focus()}})
- $('toolbar').oninput=draw
+ let typing
+ $('toolbar').oninput=e=>{
+   clearTimeout(typing)
+   if(e.target.id==='term')typing=setTimeout(filterChanged,120)
+   else filterChanged()
+ }
+ $('showMore').onclick=drawMore
+ if(window.IntersectionObserver)new IntersectionObserver(([edge])=>{if(edge.isIntersecting)drawMore()},{rootMargin:'900px'}).observe($('showMore'))
  $('filters').onclick=()=>{
    $('extra').hidden=!$('extra').hidden
    $('filters').setAttribute('aria-expanded',String(!$('extra').hidden))
  }
- for(const mode of ['grid','list'])$(mode+'Mode').onclick=()=>{layout=mode;persist();draw()}
+ for(const mode of ['grid','list'])$(mode+'Mode').onclick=()=>{layout=mode;store();draw()}
  $('grid').onclick=$('compare').onclick=e=>{
    const b=e.target.closest('button')
    if(b?.hasAttribute('data-pin')){
@@ -228,11 +263,15 @@ function initDashboard(){
      $('grid').querySelector('[data-pin="'+index+'"]')?.focus({preventScroll:true})
      return
    }
+   if(b?.hasAttribute('data-todo')){
+     const r=shown[b.dataset.todo]
+     return openCheck(r)==='title'?verifyTitle(r):editRecords(r,r)
+   }
    const index=b?.dataset.open??e.target.closest('article')?.dataset.card
    if(index!==undefined)openListing(shown,index)
  }
  $('about').onclick=()=>modal(views[tab][0],'<p>'+esc(views[tab][2])+'</p><p>Distances are approximate. Confirm the VIN, records and final price with the seller.</p>')
- $('health').onclick=()=>modal('Source activity','<p>Last scan · '+stamp(data.updated)+' ET</p><p>'+esc($('health').title)+'</p><p>'+esc($('coverage').textContent)+'</p><div class="sources">'+data.pages.map(p=>'<p>'+esc(p.key)+' · '+esc(stamp(p.checked))+' ET · '+(p.error?'Check failed':(p.count??0)+' hits')+'</p>').join('')+'</div>')
+ $('health').onclick=()=>modal('Source activity','<p>Last scan · '+stamp(data.updated)+' ET</p>'+(live?'<p>Discord alerts · '+esc(discord)+'</p>':'')+'<p>'+esc($('health').title)+'</p><p>'+esc($('coverage').textContent)+'</p><div class="sources">'+data.pages.map(p=>'<p>'+esc(p.key)+' · '+esc(stamp(p.checked))+' ET · '+(p.error?'Check failed':(p.count??0)+' hits')+'</p>').join('')+'</div>')
  $('modal').onclick=e=>{
    if(e.target!==$('modal'))return
    const rect=e.target.getBoundingClientRect()

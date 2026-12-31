@@ -50,14 +50,16 @@
 <div id="ownersPanel" hidden><div class="actions"><button id="incoming">Email alerts</button><button id="ownerSearch">Owner search links ↗</button><button id="pasteAlert">Paste alert</button><button id="marketcheck" class="primary">Check MarketCheck</button></div><p id="ownerHint" class="sub"></p></div>
 <div class="resultsHead"><h2 id="results" aria-live="polite"></h2><button id="about" aria-label="About these results" title="About these results"><i data-icon="info"></i></button><span class="sub" id="context"></span><button id="clear" hidden data-reset>Clear filters</button></div>
 <div id="compare"></div><section id="grid" aria-label="Results"></section>
+<button id="showMore" hidden>Show more cars</button>
 </main>
+<div id="toast" role="status" hidden></div>
 <footer class="wrap"><p>Distances are approximate straight-line miles from your search center to city centers or ad map pins. Verify pickup location, availability, VIN, title, service invoices and cash price before traveling. Arrange an independent inspection.</p>
 <details><summary>Sources, ranking and refresh</summary>
-<p>Best matches need a clean title report or shared confirmation, at least 60 points, and a performance or trim match. Unresolved accidents, modifications, competing history warnings and high source prices stay out. One documented minor accident with checked repair receipts can qualify with a four-point penalty. Title and service checks depend on the people reviewing them.</p>
-<p>The score gives 32 points to market value, 15 to performance, 14 to mileage, 12 to trim, 10 to records, 8 to affordability, 6 to model year and 3 to sedan body style. The $2,000 Lexus preference applies only to affordability. A local median requires at least three other VINs within two model years and 25,000 miles, with similar trim, body type, seller type and history. Always verify the VIN, title, equipment, service invoices and fees.</p>
+<p>Best matches need a clean title report or shared confirmation, at least 60 points, and a performance or trim match. Cars under about 170 hp, unresolved accidents, modifications, competing history warnings and high source prices stay out. A model with a serious known defect also needs complete service records. One documented minor accident with checked repair receipts can qualify with a four-point penalty. Cars missing a single confirmation wait under Needs a check.</p>
+<p>The score gives 25 points to market value, 20 to reliability, 13 to performance, 12 to mileage, 10 to trim, 8 to records, 5 to affordability, 4 to model year and 3 to sedan body style. The $2,000 Lexus preference applies only to affordability. A price estimate uses the nearest nine cars within four model years and 50,000 miles, adjusted for year and mileage. It needs at least three with a similar trim, engine and body. Always verify the VIN, title, equipment, service invoices and fees.</p>
 <p>KBB comparisons use late December 2026 US national private-party values for good condition and typical mileage. Most tables ran through Dec 27, with the 2020 Q50 through Dec 28. The 2020 Q50 badge compares the local dealer ad for VIN JN1EV7AP8LM200538. These are general benchmarks. They do not adjust for the individual car’s mileage, options, damage, modifications or seller fees. WRX uses the base sedan and IS 350 uses the general sedan table.</p>
 <p>Facebook access is indirect via <a href="https://carsearch.pro/">CarSearch.Pro</a> and <a href="https://hypercars.io/">Hypercars</a>. These indexes favor enthusiast models and can retain sold ads. Similar entries sometimes have different Facebook links. Confirm they refer to the same VIN. Reviewed notes are from Dec 28, 2026. Prices update when the same URL is tracked. Before the first scan, Best matches uses reviewed listings. An index date can be later than the posting date.</p>
-<p id="coverage"></p><p id="pages"></p><p>Run <code>npm run refresh</code> in the project to update index matches after setup. Unreviewed matches use available vehicle details and remain outside Best matches until the title is checked. Body type may be inferred. Fuel economy, records and title are unknown for these matches. Saved ads stay in this browser when storage is available.</p></details>
+<p id="coverage"></p><p id="pages"></p><p>Run <code>npm run refresh</code> in the project to update index matches after setup. Unreviewed matches use available vehicle details and remain outside Best matches until the title is checked. Body type may be inferred. Fuel economy, records and title are unknown for these matches. Saves follow your account when you are signed in, and stay in the browser for an offline snapshot.</p></details>
 </footer>
 <dialog id="modal" aria-labelledby="heading"><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close"><i data-icon="close"></i></button></div><div id="content"></div></dialog>
 <dialog id="vehicle" aria-labelledby="vehicleTitle">
@@ -86,7 +88,8 @@ const anchor=(url,label,cls='')=>/^https:\/\//.test(url)?'<a class="'+cls+'" hre
 /*LISTINGS*/
 const stamp=s=>s?new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'never'
 let shared={checks:{},alerts:[]},apiUsage=null,alertsEnabled=false
-let layout='grid',tab='best', saved=[], custom=[], owners=[], confirmed=[], storage=true, shown=[], hasApi=false
+let layout='grid',tab='best', saved=[], custom=[], owners=[], confirmed=[], storage=true, shown=[], hasApi=false, discord='off'
+let savesVersion=0, unsent=false, sending=null
 const storageKey=profile?'carfinder-v2-'+profile.id:'carfinder-v1'
 try{
  if(profile?.owner&&!localStorage.getItem(storageKey)){
@@ -102,24 +105,65 @@ try{
  if(Array.isArray(db.custom))custom=db.custom
  if(Array.isArray(db.owners))owners=db.owners
  if(Array.isArray(db.confirmed))confirmed=db.confirmed
+ savesVersion=db.version||0
+ // Lists from before accounts kept them are sent once.
+ unsent=db.unsent??[saved,custom,owners,confirmed].some(list=>list.length)
 }catch{storage=false}
+// Listings are combined once and reused until the data or a personal check changes.
+let combined=null
+const changed=()=>{combined=null}
+function store(){
+ try{localStorage.setItem(storageKey,JSON.stringify({saved,custom,owners,confirmed,layout,version:savesVersion,unsent}))}catch{storage=false}
+}
 function persist(){
- try{localStorage.setItem(storageKey,JSON.stringify({saved,custom,owners,confirmed,layout}))}catch{storage=false}
+ changed()
+ unsent=true
+ store()
+ if(!live)return
+ clearTimeout(sending)
+ sending=setTimeout(()=>syncSaves().catch(()=>{}),400)
+}
+// The account keeps one copy. Changes made on two devices at once are combined.
+async function syncSaves(version){
+ if(!unsent&&version===savesVersion)return
+ if(!unsent){
+   const response=await privateFetch('/saves',{cache:'no-store'})
+   if(!response.ok)throw Error()
+   const theirs=await response.json()
+   saved=theirs.saved||[];owners=theirs.owners||[];confirmed=theirs.confirmed||[];custom=theirs.custom||[]
+   savesVersion=theirs.updated
+   store();changed();coverage();draw();return
+ }
+ for(let attempt=0;attempt<3;attempt++){
+   const sent=JSON.stringify({saved,owners,confirmed,custom,updated:savesVersion})
+   const response=await privateFetch('/saves',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'saves'},body:sent})
+   if(response.status!==409){
+     if(!response.ok)throw Error()
+     savesVersion=(await response.json()).updated
+     unsent=sent!==JSON.stringify({...JSON.parse(sent),saved,owners,confirmed,custom})
+     store();return
+   }
+   const theirs=await response.json(),both=(a,b)=>[...new Set([...(a||[]),...b])]
+   saved=both(theirs.saved,saved);owners=both(theirs.owners,owners);confirmed=both(theirs.confirmed,confirmed)
+   custom=[...custom,...(theirs.custom||[]).filter(ad=>!custom.some(mine=>mine.url===ad.url))]
+   savesVersion=theirs.updated
+   store();changed();coverage();draw()
+ }
 }
 function all(){
- const combined=new Map()
+ if(combined)return combined
+ const rows=new Map()
  for(const r of [...data.rows,...shared.alerts.filter(x=>x.complete),...custom]){
-   if(combined.has(r.url))continue
+   if(rows.has(r.url))continue
    const row=applyChecks(r,shared.checks[vehicleKey(r)])
-   if(row.inactive||row.group==='avoid'||(!row.owner&&!owners.includes(row.url))){
-     combined.set(row.url,row)
-     continue
-   }
-   const verified=!!row.verified||confirmed.includes(row.url)
-   combined.set(row.url,{...row,owner:true,claimedClean:row.claimedClean||row.clean,clean:verified,verified,
+   const owner=row.owner||owners.includes(row.url)
+   const verified=!!row.verified||confirmed.includes(row.url)&&!titleRisk(row)
+   if(row.inactive||row.group==='avoid'||!owner&&!verified)rows.set(row.url,row)
+   else if(!owner)rows.set(row.url,{...row,clean:true,verified,group:['pending','inbox'].includes(row.group)?'dealer':row.group})
+   else rows.set(row.url,{...row,owner:true,claimedClean:row.claimedClean||row.clean,clean:verified,verified,
      headline:verified?'Title checked':'By owner · Verify title',group:verified?'verified':'owners'})
  }
- return compareAsks([...combined.values()])
+ return combined=compareAsks([...rows.values()])
 }
 function sourceOptions(){
  const site=$('site'),current=site.value
@@ -129,9 +173,10 @@ function sourceOptions(){
 }
 function coverage(){
  sourceOptions()
- const failures=data.pages.filter(p=>p.error).map(p=>p.key)
- $('updates').textContent=[data.error,failures.length?'Source check failed for '+failures.join(', ')+'. Prior results retained.':''].filter(Boolean).join(' ')
- $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. Additional sites rotate through the index. TrueCar searches rotate by model. TrueCar covers up to three pages per search. Direct dealers rotate hourly. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 60 miles. Source checks can miss cars.'
+ // A single blocked check is routine. Speak up when a source has gone half a day without an answer.
+ const failures=data.pages.filter(p=>p.error&&!(Date.parse(data.updated)-Date.parse(p.checked)<12*3600000)).map(p=>p.key.includes('/')?'TrueCar '+p.key.split('/')[1]:p.key)
+ $('updates').textContent=[data.error,failures.length?'No update in 12 hours from '+failures.join(', ')+'. Showing the last results.':''].filter(Boolean).join(' ')
+ $('coverage').textContent='Marketplace index last updated '+stamp(data.checked)+' ET. '+data.scanned+' Georgia hits across '+data.searched.join(', ')+'. Brand filters unavailable for '+data.missing.join(', ')+'. Additional sites rotate through the index. TrueCar searches rotate by model. TrueCar reads every page of a few models per hour. Direct dealers rotate hourly. Facebook index results are limited to ads first seen in the last 30 days. The tracker screens prices from $3,000 to $19,999 and odometers from 1,000 to 150,000 miles within approximately 60 miles. Source checks can miss cars.'
  $('pages').textContent=data.pages.map(p=>p.key+' · '+stamp(p.checked)+' ET · '+(p.count??0)+' hits').join('   /   ')
 }
 const live=!!profile
@@ -151,18 +196,20 @@ async function poll(){
    hasApi=status.ownerSearch
    apiUsage=status.usage
    alertsEnabled=status.alertsEnabled
+   discord=status.discord
    ownerHint()
+   await syncSaves(status.saves)
    if(status.shared!==shared.version){
      const response=await privateFetch('/shared',{cache:'no-store'})
      if(!response.ok)throw Error()
      shared=await response.json()
-     coverage();draw()
+     changed();coverage();draw()
    }
    if(status.updated!==data.updated){
      const updated=await privateFetch('/data',{cache:'no-store'})
      if(!updated.ok)throw Error()
      data=await updated.json()
-     coverage();draw()
+     changed();coverage();draw()
    }
    $('sync').disabled=status.busy || Date.now()<status.ready
    $('health').textContent=status.busy?'Checking sources…':(status.failed?'Check incomplete':status.updated?'Updated '+ago(status.updated):'Waiting for scan')
@@ -249,7 +296,7 @@ $('marketcheck').onclick=async()=>{
 }
 $('incoming').onclick=()=>{
  const rows=shared.alerts
- modal('Email alerts','<p>'+(alertsEnabled?'Forwarding enabled. Complete alerts appear under Owners or Unreviewed. Fill in missing details below to add an ad in this browser.':'Automatic imports are off. Set the alert token and connect a forwarding service in Dokploy. You can also use Paste alert.')+'</p>')
+ modal('Email alerts','<p>'+(alertsEnabled?'Forwarding enabled. Complete alerts appear under Owners or Unreviewed. Fill in missing details below to add an ad.':'Automatic imports are off. Set the alert token and connect a forwarding service in Dokploy. You can also use Paste alert.')+'</p>')
  for(const r of rows){
    const div=document.createElement('div')
    div.className='owner-result'
@@ -266,7 +313,7 @@ $('incoming').onclick=()=>{
  }
 }
 $('pasteAlert').onclick=()=>{
- modal('Paste a saved-search alert','<p>Paste the email or a list of ad links. Only direct listing links are recognized. The text stays in this window. Only the ad you add is saved in this browser.</p><textarea id="alertText" aria-label="Alert text" maxlength="80000" placeholder="Paste text with listing links"></textarea><div id="adLinks"></div>')
+ modal('Paste a saved-search alert','<p>Paste the email or a list of ad links. Only direct listing links are recognized. The text stays in this window. Only the ad you add is kept.</p><textarea id="alertText" aria-label="Alert text" maxlength="80000" placeholder="Paste text with listing links"></textarea><div id="adLinks"></div>')
  function showLinks(text){
    const links=new Map()
    for(const match of text.slice(0,80000).matchAll(/https:\/\/[^\s<>"']+/gi)){
@@ -295,7 +342,7 @@ $('pasteAlert').onclick=()=>{
 }
 $('add').onclick=()=>addListing()
 function addListing(prefill=''){
- modal('Add a listing','<p>Use the original ad link from Facebook, Craigslist, PrivateAuto, Autotrader, Cars.com, CarGurus, eBay, OfferUp, ClubLexus, MyG37, CarMax, Carvana or CARFAX. Stored in this browser.</p><form id="manual"><div class="fields">'+
+ modal('Add a listing','<p>Use the original ad link from Facebook, Craigslist, PrivateAuto, Autotrader, Cars.com, CarGurus, eBay, OfferUp, ClubLexus, MyG37, CarMax, Carvana or CARFAX. '+(live?'Kept with your saves.':'Stored in this browser.')+'</p><form id="manual"><div class="fields">'+
   '<label class="wide">Listing link<input type="url" name="url" required placeholder="https://www.facebook.com/marketplace/item/…"></label>'+
   '<label class="wide">Year, make, model and trim<input name="car" maxlength="95" required placeholder="2016 Honda Accord Touring"></label>'+
   '<label>Price ($)<input name="cash" type="number" min="1" max="19999" required></label>'+
@@ -331,4 +378,5 @@ function addListing(prefill=''){
  }
 }
 initDashboard()
+openLinked()
 </script></body></html>

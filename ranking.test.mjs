@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {rank,priority,compareAsks,shortlist,awaitingTitle,applyChecks,needsReview} from './ranking.mjs'
+import {rank,priority,compareAsks,shortlist,openCheck,applyChecks,needsReview} from './ranking.mjs'
 
 const now=Date.UTC(2026,11,30)
 const offer={name:'2019 Infiniti Q50 3.0t Luxe',source:'TrueCar',price:15997,miles:83760,
@@ -83,14 +83,21 @@ test('comparisons include dealer cars awaiting a title check and separate engine
   assert.equal(rank({...target,price:9000,market:{median:13000,count:3}}).cheap,true)
   assert.equal(rank(priced).cheap,false)
 })
-test('a car held back only by its title waits in its own list until someone checks it',()=>{
+test('a car one confirmation away waits in its own list until someone checks it',()=>{
   const pending={...offer,vin:'JTH12345678900001',clean:false,group:'pending'}
   assert.equal(shortlist(pending),false)
-  assert.equal(awaitingTitle(pending),true)
+  assert.equal(openCheck(pending),'title')
   assert.equal(shortlist(applyChecks(pending,{clean:true})),true)
-  assert.equal(awaitingTitle(applyChecks(pending,{clean:true})),false)
-  for(const change of [{titleStatus:'salvage'},{accidents:2},{group:'avoid'},{price:20000},{sold:true}])
-    assert.equal(awaitingTitle({...pending,...change}),false)
+  assert.equal(openCheck(applyChecks(pending,{clean:true})),null)
+  for(const change of [{titleStatus:'salvage'},{accidents:2},{accidents:1},{group:'avoid'},{price:20000},{sold:true},{damage:true},{checks:{flagged:true}}])
+    assert.equal(openCheck({...pending,...change}),null,JSON.stringify(change))
+  assert.equal(openCheck({...offer,accidents:1}),'repair')
+  assert.equal(openCheck({...offer,accidents:1,serious:true}),null)
+  assert.equal(openCheck(applyChecks({...offer,accidents:1},{minor:true})),null)
+  // Too slow, or a model with a serious defect and no records.
+  assert.equal(openCheck({...pending,name:'2021 Nissan Sentra SR',hp:149}),null)
+  assert.equal(shortlist({...offer,name:'2016 Nissan Maxima Platinum'}),false)
+  assert.equal(shortlist({...offer,name:'2016 Nissan Maxima Platinum',checks:{service:true}}),true)
 })
 test('trims and turbo engines are judged by what each maker means',()=>{
   const trim=name=>points({...offer,name},'Trim & equipment')

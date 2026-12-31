@@ -1,12 +1,15 @@
-import { files } from './paths.mjs'
 import { launch } from './browser.mjs'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { site } from './tests/site.mjs'
 import { signIn } from './tests/auth-browser.mjs'
 import { pathToFileURL } from 'node:url'
 import { strict as assert } from 'node:assert'
 const browser=await launch()
 const hosted=process.argv.includes('--hosted')
-let app
+let app,dir
 try {
   const p=await browser.newPage({viewport:{width:1350,height:990}})
   const errors=[]
@@ -24,7 +27,12 @@ try {
     }}))
     app=await site({MARKETCHECK_API_KEY:'dummy'})
     await signIn(p,app)
-  }else await p.goto(pathToFileURL(files.index).href)
+  }else{
+    // A fresh snapshot of the reviewed examples, independent of any local scan.
+    dir=await mkdtemp(join(tmpdir(),'car-finder-page-'))
+    execFileSync(process.execPath,['build.mjs'],{env:{...process.env,CAR_FINDER_DATA_DIR:dir}})
+    await p.goto(pathToFileURL(join(dir,'index.html')).href)
+  }
   if(hosted)await p.waitForFunction(()=>document.getElementById('health').title.includes('Hourly'))
   assert.equal(await p.inputValue('#range'),'60')
   assert.equal(await p.getAttribute('[data-tab="best"]','aria-pressed'),'true')
@@ -41,12 +49,20 @@ try {
   await g37.locator('.open').click()
   assert.equal(await p.locator('#vehicle .pin').count(),0)
   await p.click('#vehicle [data-verify]')
+  assert.match(await p.innerText('#content'),/No VIN in this ad/)
+  await p.check('#titleCheck [value="paper"]')
   await p.click('#verified')
-  assert.match(await g37.innerText(),/Title checked by you/i)
+  await p.waitForSelector('#toast:not([hidden])')
+  assert.match(await p.innerText('#toast'),/Title confirmed/)
+  assert.equal(await g37.count(),0)
   await p.reload()
   await selectTab('saved')
+  await g37.waitFor()
+  assert.match(await g37.innerText(),hosted?/Title checked · Paper title/i:/Title checked by you/i)
   await g37.locator('.open').click()
   await p.click('#vehicle [data-verify]')
+  await p.waitForSelector('#toast:has-text("Title check removed")')
+  await selectTab('owners')
   assert.match(await g37.innerText(),/Verify title/i)
   await p.click('#pasteAlert')
   await p.fill('#alertText','Test message with https://atlanta.craigslist.org/atl/cto/d/example/1234567890.html and https://unrelated.example/test')
@@ -78,6 +94,44 @@ try {
     await p.waitForFunction(()=>!document.querySelector('.owner-result'))
     assert.ok(!(await p.evaluate(()=>JSON.stringify(localStorage))).includes('transient-ad'))
   }
+  // Search words match in any order, with or without the space in a model name.
+  await selectTab('all')
+  for(const [words,result] of [['350 lexus gs',/GS 350/],['gs350',/GS 350/],['luxe infiniti',/Q50 3\.0t Luxe/]]){
+    await p.fill('#term',words)
+    await p.waitForFunction(name=>{
+      const names=[...document.querySelectorAll('article h2')].map(h=>h.textContent)
+      return names.length>0&&names.length<8&&new RegExp(name).test(names[0])
+    },result.source)
+  }
+  await p.click('#clear')
+  // A car one check away offers the check on its card.
+  await selectTab('check')
+  const waiting=p.locator('article').filter({hasText:'2014 Lexus GS 350'})
+  await waiting.locator('.todo').click()
+  await p.click('#verified')
+  await p.waitForSelector('#toast:has-text("Best matches")')
+  assert.equal(await waiting.count(),0)
+  await selectTab('best')
+  assert.equal(await waiting.count(),1)
+  await p.click('#toast button')
+  await p.waitForSelector('#toast:has-text("Title check removed")')
+  assert.equal(await waiting.count(),0)
+  // Links from alerts open one car, and the back button closes it.
+  await selectTab('picks')
+  await p.locator('article .open').first().click()
+  const link=p.url(),linked=await p.innerText('#vehicleTitle')
+  assert.match(link,/#car=/)
+  assert.match(await p.innerText('.reliability'),/\/ 20/)
+  await p.goBack()
+  await p.waitForSelector('#vehicle',{state:'hidden'})
+  await p.goto('about:blank')
+  await p.goto(link)
+  await p.waitForSelector('#vehicle[open]')
+  assert.equal(await p.innerText('#vehicleTitle'),linked)
+  await p.click('#closeCar')
+  await p.waitForSelector('#vehicle',{state:'hidden'})
+  assert.ok(!p.url().includes('#car='))
+  if(hosted)await p.waitForFunction(()=>document.getElementById('health').title.includes('Hourly'))
   await selectTab('picks')
   assert.deepEqual(errors,[])
   assert.equal(await p.locator('article').count(),5)
@@ -140,6 +194,16 @@ try {
   await p.click('#closeCar')
   await p.click('#gridMode')
   if(hosted){
+    // Saves reach another device through the account.
+    await lexus.locator('.pin').click()
+    await p.waitForFunction(()=>fetch('/saves').then(r=>r.json()).then(r=>r.saved?.length>0))
+    const phone=await browser.newContext({storageState:{cookies:await p.context().cookies(),origins:[]}})
+    const second=await phone.newPage()
+    await second.goto(app.origin+'/dashboard')
+    await second.click('[data-tab="saved"]')
+    await second.locator('article').filter({hasText:'2017 Lexus IS 200t F Sport'}).waitFor()
+    await phone.close()
+    await lexus.locator('.pin').click()
     const stalled=new Promise(resolve=>p.route('**/listing',route=>resolve(route),{times:1}))
     await lexus.locator('.open').click()
     const route=await stalled
@@ -200,7 +264,7 @@ try {
   await p.setViewportSize({width:320,height:650})
   await p.waitForFunction(()=>document.getElementById('stats').scrollWidth<=document.getElementById('stats').clientWidth)
   await p.setViewportSize({width:390,height:880})
-  for(const tab of ['owners','picks','inbox','pending','other','avoid','saved','dealer','fresh','past','best','drops','direct','review']){
+  for(const tab of ['check','owners','picks','inbox','pending','other','avoid','saved','dealer','fresh','past','best','drops','direct','review']){
     await selectTab(tab)
     assert.ok(await p.locator('article,#blank').count()>0)
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),tab)
@@ -213,11 +277,15 @@ try {
   await p.click('#manual button')
   await p.click('#filters')
   await p.fill('#term','2014 Honda Accord EX-L')
-  assert.equal(await p.locator('article').count(),1)
+  await p.waitForFunction(()=>document.querySelectorAll('article').length===1)
   await p.click('article .open')
   assert.match(await p.innerText('.keyFacts'),/EX-L/)
   await p.click('[data-delete]')
   assert.equal(await p.locator('article').count(),0)
   assert.deepEqual(errors,[])
   console.log('Desktop & mobile smoke checks passed')
-}finally{await browser.close();await app?.close()}
+}finally{
+  await browser.close()
+  await app?.close()
+  if(dir)await rm(dir,{recursive:true,force:true})
+}

@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { chmodSync } from 'node:fs'
 import { digest, nonce } from './github.mjs'
 import { files } from './paths.mjs'
+import { dated } from './alerts.mjs'
 
 export const sessionSeconds=7*24*60*60
 export const setupMinutes=15
@@ -39,6 +40,12 @@ export function openAccounts(ownerID){
     );
     CREATE TABLE IF NOT EXISTS alerts(
       url TEXT PRIMARY KEY, listing TEXT NOT NULL, received INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS notices(
+      key TEXT PRIMARY KEY, kind TEXT NOT NULL, price INTEGER NOT NULL, sent INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS saves(
+      account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, lists TEXT NOT NULL, updated INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS api_usage(
       month TEXT PRIMARY KEY, calls INTEGER NOT NULL
@@ -83,7 +90,7 @@ export function openAccounts(ownerID){
       if(run('DELETE FROM alerts WHERE received<?',Date.now()-30*86400000).changes)version=nonce()
       return {
         checks:Object.fromEntries(all('SELECT * FROM reviews').map(r=>[r.vehicle,{...JSON.parse(r.facts),updated:r.updated}])),
-        alerts:all('SELECT listing FROM alerts ORDER BY received DESC').map(r=>JSON.parse(r.listing))
+        alerts:all('SELECT listing FROM alerts ORDER BY received DESC').map(r=>dated(JSON.parse(r.listing)))
       }
     },
     review(key,facts,expected){
@@ -98,12 +105,36 @@ export function openAccounts(ownerID){
     importAlerts(rows){
       version=nonce()
       transaction(()=>{
+        const at=new Date().toISOString()
         for(const r of rows){
           const previous=one('SELECT listing FROM alerts WHERE url=?',r.url)
-          if(!r.complete&&previous&&JSON.parse(previous.listing).complete)continue
-          run('INSERT OR REPLACE INTO alerts VALUES (?,?,?)',r.url,JSON.stringify(r),Date.now())
+          const old=previous&&JSON.parse(previous.listing)
+          if(!r.complete&&old?.complete)continue
+          // A saved search repeats its ads, so later emails extend the price history.
+          const prices=old?.track?.prices||[]
+          if(r.price&&prices.at(-1)?.price!==r.price)prices.push({at,price:r.price})
+          const track={first:old?.track?.first||at,last:at,prices}
+          run('INSERT OR REPLACE INTO alerts VALUES (?,?,?)',r.url,JSON.stringify({...r,track}),Date.now())
         }
         run('DELETE FROM alerts WHERE url IN (SELECT url FROM alerts ORDER BY received DESC LIMIT -1 OFFSET 500)')
+      })
+    },
+    notices:()=>new Map(all('SELECT * FROM notices').map(r=>[r.key,r])),
+    remember(list){
+      transaction(()=>{for(const {key,kind,price} of list)run('INSERT OR REPLACE INTO notices VALUES (?,?,?,?)',key,kind,price,Date.now())})
+    },
+    // Saved cars, private marks and manual ads follow the account to every device.
+    saves(id){
+      const row=one('SELECT lists,updated FROM saves WHERE account=?',id)
+      return {...(row?JSON.parse(row.lists):{}),updated:row?.updated||0}
+    },
+    storeSaves(id,lists,expected){
+      return transaction(()=>{
+        const updated=one('SELECT updated FROM saves WHERE account=?',id)?.updated||0
+        if(updated!==expected)return 0
+        const next=Math.max(Date.now(),expected+1)
+        run('INSERT OR REPLACE INTO saves VALUES (?,?,?)',id,JSON.stringify(lists),next)
+        return next
       })
     },
     usage(month){return one('SELECT calls FROM api_usage WHERE month=?',month)?.calls||0},

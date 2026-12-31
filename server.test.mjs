@@ -69,7 +69,7 @@ test('public homepage excludes listings, secrets and private routes even with le
   for(const path of ['/dashboard','/index.html']){
     assert.equal((await call(path,{authorization})).headers.location,'/?login=required')
   }
-  for(const path of ['/data','/status','/auth.sqlite','/tracking.json','/template.html']){
+  for(const path of ['/data','/status','/saves','/photos/1751628179863050.jpg','/auth.sqlite','/tracking.json','/template.html']){
     assert.equal((await call(path,{authorization})).code,401)
   }
   for(const path of ['/refresh','/owners']){
@@ -235,6 +235,11 @@ test('forwarded alerts are private and shared reviews are versioned across accou
   const before=await shared()
   assert.equal(before.alerts.length,1)
   assert.ok(before.alerts[0].complete&&before.alerts[0].owner)
+  // Imported ads count as new and keep a price history when a later email repeats them.
+  assert.equal(before.alerts[0].fresh,true)
+  await call(hooks,headers,{listings:[{...ad,price:10400}]})
+  const [repeat]=(await shared()).alerts
+  assert.deepEqual([repeat.price,repeat.drop,repeat.track.prices.length],[10400,600,2])
   assert.doesNotMatch(JSON.stringify(before),/Private forwarded|secret|never retain/)
   assert.equal((await auth('invite',cookie,{login:'Guest'})).code,200)
   const member=await github('member')
@@ -245,8 +250,10 @@ test('forwarded alerts are private and shared reviews are versioned across accou
   assert.equal((await call('/checks',{...postHeaders,origin:'https://other.example.org'},post)).code,403)
   assert.equal((await call('/checks',postHeaders,{...post,key:'ad:'+url})).code,404)
   assert.equal((await call('/checks',postHeaders,{...post,minor:true})).code,400)
-  assert.equal((await call('/checks',postHeaders,post)).code,200)
+  assert.equal((await call('/checks',postHeaders,{...post,proof:'a friend said so'})).code,400)
+  assert.equal((await call('/checks',postHeaders,{...post,proof:'nmvtis'})).code,200)
   const current=await shared()
+  assert.equal(current.checks[key].proof,'nmvtis')
   assert.notEqual(before.version,current.version)
   assert.ok(current.checks[key].clean&&current.checks[key].service)
   assert.equal((await call('/checks',{...postHeaders,cookie},post)).code,409)
@@ -257,4 +264,38 @@ test('forwarded alerts are private and shared reviews are versioned across accou
   db.exec('UPDATE alerts SET received=0')
   db.close()
   assert.equal((await shared()).alerts.length,0)
+})
+
+test('saves follow the account, reject stale writes and keep members apart',async t=>{
+  const {call,auth,github}=await fixture(t)
+  const cookie=(await github('owner')).cookie
+  const headers={cookie,origin,'x-car-finder':'saves'}
+  const url='https://example.org/ad'
+  const lists={saved:[url,url],owners:[],confirmed:[],updated:0,custom:[{url,name:'2016 Lexus ES 350',price:12000,miles:90000,manual:true,script:'never keep'}]}
+  assert.equal((await call('/saves',{...headers,origin:'https://other.example.org'},lists)).code,403)
+  assert.equal((await call('/saves',headers,{...lists,saved:['javascript:alert(1)']})).code,400)
+  const {updated}=JSON.parse((await call('/saves',headers,lists)).body)
+  const stored=JSON.parse((await call('/saves',{cookie})).body)
+  assert.deepEqual([stored.saved,stored.custom[0].name,stored.updated],[[url],'2016 Lexus ES 350',updated])
+  assert.equal(JSON.stringify(stored).includes('never keep'),false)
+  assert.equal(JSON.parse((await call('/status',{cookie})).body).saves,updated)
+  const stale=await call('/saves',headers,lists)
+  assert.equal(stale.code,409)
+  assert.deepEqual(JSON.parse(stale.body).saved,[url])
+  await auth('invite',cookie,{login:'Guest'})
+  const member=await github('member')
+  assert.deepEqual(JSON.parse((await call('/saves',{cookie:member.cookie})).body),{updated:0})
+})
+
+test('the hosted page is compressed and links its photos',async t=>{
+  const {app,call,github}=await fixture(t)
+  const {cookie}=await github('owner')
+  const page=await call('/dashboard',{cookie})
+  assert.ok(!page.body.includes('data:image/jpeg;base64'))
+  const photo=page.body.match(/"photo":"(\/photos\/[\w.]+)"/)[1]
+  assert.match((await call(photo,{cookie})).headers['content-type'],/^image\/(?:jpeg|webp)$/)
+  assert.equal((await call('/photos/../auth.sqlite',{cookie})).code,404)
+  const response=await fetch('http://127.0.0.1:'+app.port+'/healthz')
+  assert.equal(response.headers.get('content-encoding'),null)
+  assert.equal((await call('/data',{cookie,'accept-encoding':'gzip'})).headers['content-encoding'],'gzip')
 })

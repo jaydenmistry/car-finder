@@ -12,5 +12,6 @@ export const files={
   tracking:resolve(dir,'tracking.json'),
   specs:resolve(dir,'specs.json'),
   index:resolve(dir,'index.html'),
+  dashboard:resolve(dir,'dashboard.html'),
   lock:resolve(dir,'.refresh.lock')
 }

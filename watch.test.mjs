@@ -177,12 +177,15 @@ test('index details match both offer identifiers and exclude unrelated fields',(
 
 test('a clean title follows the VIN to cheaper offers unless another source disagrees',()=>{
  const vin='JM1GJ1W52G1443712'
- const report={...sample,vin,source:'TrueCar',group:'dealer',accidents:0,ownerCount:1,dealer:'Example Motors',trim:'F Sport',note:''}
+ const report={...sample,vin,source:'TrueCar',group:'dealer',accidents:0,ownerCount:1,dealer:'Example Motors',trim:'F Sport',rating:'GREAT',note:''}
  const direct={...sample,vin,url:'direct',source:'Example Motors',group:'pending',clean:false,direct:true,price:13500,note:''}
  const owner={...sample,vin,url:'owner',source:'Craigslist',owner:true,group:'owners',clean:false,note:''}
  const [,offer,seller]=view(step(null,1,[report,direct,owner]),[])
  assert.deepEqual([offer.clean,offer.titleSource,offer.group,offer.accidents,offer.price],[true,'TrueCar','dealer',0,13500])
  assert.equal(shortlist(offer),true)
+ // The cheaper of two offers for one car comes first.
+ assert.equal(offer.rating,'GREAT')
+ assert.ok(priority(offer)>priority({...offer,price:report.price}))
  assert.equal(seller.clean,false)
  const [,disputed]=view(step(null,1,[report,{...direct,titleStatus:'rebuilt'}]),[])
  assert.equal(disputed.clean,false)

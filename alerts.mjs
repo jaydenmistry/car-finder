@@ -2,6 +2,7 @@ import {timingSafeEqual} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {cityDistance} from './location.mjs'
 import {listingLink,japanese,redFlag,searchMiles} from './rules.mjs'
+import {fillSpecs} from './specs.mjs'
 
 const towns=Object.keys(JSON.parse(readFileSync(new URL('./cities.json',import.meta.url))))
   .filter(t=>/^[a-z .'-]+$/i.test(t)).sort((a,b)=>b.length-a.length)
@@ -38,6 +39,14 @@ function lead(fields,now){
   const vin=link.source==='CARFAX'?link.url.split('/').at(-1):typeof fields.vin==='string'&&/^[A-HJ-NPR-Z0-9]{17}$/.test(fields.vin)?fields.vin:undefined
   return {...result,complete:true,fromAlert:true,vin,group:owner?'owners':'inbox',clean:false,
     body:/\bsedan\b/i.test(name)?'Sedan':'Unknown',note:'Imported from a saved search. Verify the ad, seller and title.'}
+}
+
+// Imported ads get the same new-arrival and price-drop marks as scanned ones.
+export function dated(listing,now=Date.now()){
+  const recent=when=>now-Date.parse(when)<7*86400000,{first,prices=[]}=listing.track||{}
+  const [before,last]=prices.slice(-2)
+  const drop=last&&last.price<before.price&&recent(last.at)?before.price-last.price:undefined
+  return listing.complete?fillSpecs({...listing,fresh:!!first&&recent(first),drop}):listing
 }
 
 function fragments(message){

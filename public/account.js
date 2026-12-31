@@ -38,7 +38,7 @@
       (!info.recent?'<p class="warn">For security, log out and sign in again to make changes.</p>':'')+
       '<section><h3>Your passkeys</h3><p class="sub">Use a passkey to sign in on your device. Removing it ends its sessions.</p>'+keyList+
       '<form id="createKey"><label>Passkey name<input required maxlength="60" id="keyName" placeholder="Personal phone"'+inactive+'></label><button class="primary"'+inactive+'>Add passkey</button></form></section>'+
-      (info.owner?'<section><h3>Manage access</h3><p class="sub">Members share the tracker and search quota. Saves and title checks stay separate on each browser.</p>'+
+      (info.owner?'<section><h3>Manage access</h3><p class="sub">Members share the tracker, title checks and search quota. Each account keeps its own saved cars.</p>'+
       (members||'<p class="sub">Only you have access.</p>')+
       (info.githubEnabled?'<form id="addMember"><label>GitHub username<input id="handle" required maxlength="40" placeholder="@username" autocomplete="off" autocapitalize="none"'+inactive+'></label><button class="primary"'+inactive+'>Grant access</button></form>':
       '<p class="warn">Set up GitHub login on the server to add members.</p>')+'</section>':'')

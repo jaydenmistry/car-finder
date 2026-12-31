@@ -439,3 +439,27 @@ dd{font-weight:560;line-height:1.32}
  .list .ask{width:auto}
  .grid .matchRow{font-size:12px}
 }
+
+/* One-step checks, reliability and notices */
+.todo{min-height:34px;padding:6px 12px;font-size:13px;color:var(--mint);border-color:#2f5a4f;background:var(--soft)}
+.todo svg{width:16px;height:16px}
+.nextStep{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding:12px 14px;border:1px solid #2f5a4f;background:var(--soft);border-radius:12px}
+.nextStep p{margin:0;font-size:14px;color:var(--ink)}
+.issue{border-left:2px solid var(--gold);padding:2px 0 2px 13px;margin:12px 0}
+.issue p{margin:4px 0;font-size:14px}
+.issue p:first-child{color:var(--ink);font-weight:550}
+.caution{display:flex;gap:9px;color:var(--gold);font-size:14px}
+.caution svg{width:17px;margin-top:2px}
+.vinRow{display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--bg);border-radius:10px;padding:8px 8px 8px 14px}
+.vinRow code{font-size:15px;letter-spacing:.04em}
+.steps{padding-left:20px;display:grid;gap:14px;margin:18px 0;color:#bbc7cf}
+.steps strong{color:var(--ink);font-weight:600}
+fieldset{border:0;padding:0;margin:0}
+legend{padding:0;font-size:14px;font-weight:570;margin-bottom:4px}
+#content #titleCheck label{display:flex;align-items:center;gap:10px;font-size:15px;min-height:40px;cursor:pointer}
+#content #titleCheck input{width:18px;height:18px;min-height:0;flex:none;margin:0;accent-color:var(--mint)}
+#toast{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:14px;width:max-content;max-width:min(92vw,520px);padding:12px 14px 12px 18px;border-radius:12px;background:#1d2a33;border:1px solid #3a4a55;box-shadow:0 14px 40px #000a;font-size:14px}
+#toast button{min-height:36px;padding:6px 12px;color:var(--mint)}
+#showMore{display:flex;margin:22px auto 0}
+.matchRow span:last-child.good{color:var(--mint)}
+.matchRow span:last-child.warn{color:var(--gold)}

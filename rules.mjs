@@ -68,7 +68,7 @@ export function listingSpecs(row){
   return {trim,engine}
 }
 
-export {applyChecks,compareAsks,rank,reasons,priority,sortMatches,shortlist,awaitingTitle,vehicleKey,minorRepair,needsReview,titleRisk,fairGap} from './ranking.mjs'
+export {applyChecks,compareAsks,rank,reasons,priority,sortMatches,shortlist,openCheck,vehicleKey,minorRepair,needsReview,titleRisk,fairGap} from './ranking.mjs'
 
 export function screen(item,now=Date.now(),center){
   const link=listingLink(item.url)

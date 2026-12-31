@@ -124,7 +124,7 @@ export function view(state,reviewed,specs={}){
       if(report)row.carfax=report.carfax
       row.links={...row.links}
       for(const r of others.filter(r=>!r.inactive)){
-        row.links['Same VIN · '+r.source+' $'+r.price]=r.url
+        row.links['Same VIN · '+r.source+' $'+r.price.toLocaleString('en-US')]=r.url
       }
     }
     // A brand belongs to the VIN, so a clean title reported on one site covers the same car elsewhere.
@@ -133,6 +133,8 @@ export function view(state,reviewed,specs={}){
       for(const row of offers.filter(r=>!r.clean&&!r.owner)){
         Object.assign(row,{clean:true,titleSource:proof.source,headline:'Clean title on '+proof.source,
           accidents:row.accidents??proof.accidents,ownerCount:row.ownerCount??proof.ownerCount,trim:row.trim||proof.trim,
+          // A good price stays a good price when another site asks the same or less for that car.
+          rating:row.rating??(row.price<=proof.price?proof.rating:undefined),
           dealer:row.dealer||proof.dealer,group:['pending','inbox'].includes(row.group)?'dealer':row.group})
       }
     }

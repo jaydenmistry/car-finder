@@ -187,6 +187,9 @@ export function shortlist(row,{beforeFirstScan=false}={}){
   // Under about 170 hp is too slow at any price. A serious known defect needs complete service records first.
   return priority(row)>=60&&power(row)>=2&&(power(row)>=9||trimPoints(row)>=9)&&reliability(row).points>=7
 }
-// Cars held back only by an unconfirmed title. Everything else already meets Best matches.
-export const awaitingTitle=row=>!row.clean&&row.group!=='avoid'&&!titleRisk(row)&&
-  shortlist({...row,clean:true,verified:true})
+// One confirmation away from Best matches: a clean title, or receipts for a single minor accident.
+export function openCheck(row){
+  if(row.group==='avoid'||row.damage||titleRisk(row)||row.checks?.flagged)return null
+  if(!row.clean)return shortlist({...row,clean:true,verified:true})?'title':null
+  return row.accidents===1&&!row.serious&&!minorRepair(row)&&shortlist({...row,checks:{...row.checks,minor:true}})?'repair':null
+}

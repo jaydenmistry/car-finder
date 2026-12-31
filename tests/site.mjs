@@ -1,6 +1,6 @@
 import { once } from 'node:events'
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +8,10 @@ import { join } from 'node:path'
 export async function site(options={}){
   const dir=await mkdtemp(join(tmpdir(),'car-finder-test-'))
   const updated=new Date().toISOString()
-  await writeFile(join(dir,'tracking.json'),JSON.stringify({updated,records:{}}))
+  // The reviewed examples appear as if the latest scan had just seen them.
+  const reviewed=JSON.parse(await readFile('review.json','utf8'))
+  const records=Object.fromEntries(reviewed.map(row=>[row.url,{first:updated,last:updated,baseline:true,prices:[{at:updated,price:row.price}],row}]))
+  await writeFile(join(dir,'tracking.json'),JSON.stringify({updated,records}))
   const probe=createServer()
   probe.listen(0,'127.0.0.1')
   await once(probe,'listening')

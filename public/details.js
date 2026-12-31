@@ -60,6 +60,7 @@ function notes(r){
  if(r.owner&&!r.verified)warnings.push('Confirm that the seller owns the car and the VIN matches a clean title.')
  else if(!r.clean)warnings.push('Request a copy of the title and confirm the VIN.')
  if(r.miles>=100000&&!r.checks?.service)warnings.push('Over 100k miles. Request service invoices.')
+ if(!transient&&rank(r).cheap)warnings.push('Priced far below similar cars. Find out why before you drive over.')
  return (warnings.length?'<div class="cautions">'+warnings.map(w=>'<p>'+icon('alert')+esc(w)+'</p>').join('')+'</div>':'')+
    (r.group==='avoid'&&r.headline?'<p class="warn">'+esc(r.headline)+'</p>':'')+
    (r.note?'<p>'+esc(r.note)+'</p>':'')
@@ -67,7 +68,7 @@ function notes(r){
 function renderSpecs(loading=false,miss=false){
  const r=detail,original=detailRows[detailIndex]
  const specs=[
-  ['Transmission',r.transmission],['Drivetrain',r.drive],['Body',r.body],['Fuel',r.fuel],
+  ['Transmission',r.transmission||r.gearbox],['Drivetrain',r.drive],['Body',r.body],['Fuel',r.fuel],
   ['Combined MPG',r.mpg],['City / highway MPG',r.cityMpg&&r.highwayMpg?r.cityMpg+' / '+r.highwayMpg:null],
   ['Exterior',r.exterior],['Interior',r.interior],['Owners',r.ownerCount],
   ['Accident reports',r.accidents],['Seller',r.owner?'Private owner':r.dealer],['Stock number',r.stock]
@@ -78,22 +79,24 @@ function renderSpecs(loading=false,miss=false){
  const extra=r.features?.length?'<div class="features">'+r.features.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':''
  const hint=r.localRef?'Local comparison':r.manual?'Your reference':'KBB private-party guide'
  const benchmark=r.localRef||r.guide
- const risks=isRisk(r)
+ const risks=isRisk(r),todo=usable&&openCheck(original)
  const source=r.source||'MarketCheck'
  const sub=loading?'Loading more photos and specs…':miss?'Showing saved details. Check the original ad for updates.':
   r.photoCount>images.length?'See all '+r.photoCount+' photos on '+source+'.':''
  $('specs').innerHTML='<div class="overview"><span class="label">'+esc(source)+'</span><span class="dot"></span>'+fmtCity(r)+'</div>'+
    '<h2 id="vehicleTitle">'+esc(r.name)+'</h2><div class="ask"><strong>'+money(r.price)+'</strong>'+badge(r)+'</div>'+
    '<dl class="keyFacts">'+field('Trim',trim)+field('Engine',engine)+
-   field('Horsepower',r.hp?num(r.hp)+' hp':null)+field('Mileage',num(r.miles)+' mi')+
+   field('Horsepower',r.hp?num(r.hp)+' hp'+(r.hpSource?' · Factory rating':''):null)+field('Mileage',num(r.miles)+' mi')+
    field('Title',titleText(r),risks?'danger':r.clean||r.verified?'good':'warn')+field('VIN',r.vin)+'</dl>'+
+   (todo?'<div class="nextStep"><p>One check away from Best matches.</p><button class="primary" '+(todo==='title'?'data-verify>Verify title':'data-checks>Check repair receipts')+'</button></div>':'')+
    '<p class="loadNote" role="status">'+esc(sub)+'</p>'+
+   (transient?'':reliabilityPanel(original)+rankPanel(original))+
    (r.modelEngine?'<p class="sub">Factory specs for this model. Confirm the equipment and any modifications with the seller.</p>':'')+
    '<section><h3>History &amp; condition</h3>'+notes(r)+
    (r.reportDate?'<p class="sub">Report dated '+date(r.reportDate)+'</p>':'')+
    (r.seen?'<p class="sub">Listed or first indexed '+date(r.seen)+'</p>':'')+
    historyTools(r)+
-   (r.owner&&usable&&!r.checks?.clean?'<button data-verify>'+(r.verified?'Undo title check':'Confirm clean title')+'</button>':'')+
+   (usable&&!todo&&(!r.clean||r.checks?.clean||confirmed.includes(r.url))&&!r.titleSource?'<button data-verify>'+(r.clean?'Undo title check':'Verify title')+'</button>':'')+
    (usable&&!r.direct&&(!r.owner&&r.group!=='dealer'||owners.includes(r.url))?'<button data-owner>'+(owners.includes(r.url)?'Undo owner':'Mark as owner listing')+'</button>':'')+
    '</section>'+
    (specs.length||extra?'<section><h3>Specs &amp; equipment</h3><dl>'+specs.map(pair=>field(...pair)).join('')+'</dl>'+extra+'</section>':'')+
@@ -102,14 +105,14 @@ function renderSpecs(loading=false,miss=false){
      (benchmark?'<p>'+hint+' · '+money(benchmark)+'</p>':'')+
      (r.guide&&!r.localRef&&!r.manual?'<p class="sub">National estimate for typical mileage in good condition. Verify current local values.</p>':'')+
      (r.previous?'<p>Prior index price · '+money(r.previous)+'</p>':'')+
-     (r.reviewPrice&&r.reviewPrice!==r.price?'<p>Price at review · '+money(r.reviewPrice)+'</p>':'')+'</section>'+
-   rankPanel(original))+
+     (r.reviewPrice&&r.reviewPrice!==r.price?'<p>Price at review · '+money(r.reviewPrice)+'</p>':'')+'</section>')+
    (details?'<section class="references"><h3>Sources &amp; other offers</h3>'+details+'</section>':'')+
    (r.manual?'<button class="danger" data-delete>Remove my ad</button>':'')
  $('detailActions').innerHTML=(transient?'':pinButton(r,detailIndex))+
    (usable?'<button data-draft>Seller questions</button>':'')+
    anchor(r.url,(r.direct?'Open dealer':'Open '+source)+' ↗','primary button')
 }
+const linkTo=row=>'#car='+encodeURIComponent(vehicleKey(row))
 function showCar(index){
  const version=++detailVersion
  const row=detailRows[index]
@@ -124,6 +127,7 @@ function showCar(index){
  gallery()
  renderSpecs(!!request)
  $('detailScroll').scrollTop=0
+ if(!transient&&drawer.open)history.replaceState({car:true},'',linkTo(row))
  if(request)loadExtra(row,version)
 }
 async function loadExtra(row,version){
@@ -152,8 +156,25 @@ function openListing(rows,index,temporary=false){
  showCar(Number(index))
  drawer.showModal()
  $('detailScroll').scrollTop=0
+ // The back button closes the car instead of leaving the page.
+ if(!transient&&!history.state?.car)history.pushState({car:true},'',linkTo(detailRows[index]))
 }
+// Alerts and shared links end in #car= and open that car on top of the list.
+function openLinked(){
+ const key=location.hash.startsWith('#car=')&&decodeURIComponent(location.hash.slice(5))
+ if(!key)return
+ const offers=sortMatches(all().filter(r=>vehicleKey(r)===key)),row=offers.find(active)||offers[0]
+ history.replaceState(null,'',location.pathname+location.search)
+ if(!row)return toast('That car is no longer tracked.')
+ if(drawer.open)closeListing()
+ openListing([row],0)
+}
+window.addEventListener('popstate',()=>{
+ if(drawer.open&&!transient&&!history.state?.car)closeListing()
+ else openLinked()
+})
 function closeListing(){
+ if(!transient&&history.state?.car)history.back()
  if(zoom.open)zoom.close()
  drawer.close()
  detailVersion++
@@ -213,16 +234,8 @@ drawer.onclick=e=>{
    confirmed=confirmed.filter(x=>x!==u)
    closeListing();persist();reset();choose(undo?'all':'owners')
  }else if(b.hasAttribute('data-verify')){
-   if(r.verified){
-     confirmed=confirmed.filter(x=>x!==u)
-     saved=saved.filter(x=>x!==u)
-     closeListing();persist();reset();choose('owners');return
-   }
-   modal('Verify the title','<p>'+esc(r.name)+'</p><p>Confirm only after checking that the VIN matches the vehicle, the seller owns it, and the title is clean. This records your check on this browser.</p><button class="primary" id="verified">I checked the title · Save</button>')
-   $('verified').onclick=()=>{
-     confirmed=[...new Set([...confirmed,u])]
-     saved=[...new Set([...saved,u])]
-     persist();$('modal').close();closeListing();reset();choose('saved')
-   }
+   const car=detailRows[detailIndex]
+   if(!car.clean)return verifyTitle(car)
+   closeListing();undoTitle(car)
  }
 }
