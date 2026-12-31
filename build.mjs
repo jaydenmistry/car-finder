@@ -10,6 +10,7 @@ export async function snapshot(){
   const feed=await readOr(files.feed,{checked:null,scanned:0,searched:[],missing:[]})
   const dealers=await readOr(files.dealers,{})
   const state=await readOr(files.tracking,{records:{}})
+  const specs=await readOr(files.specs,{})
   for(const row of reviewed){
     const distance=cityDistance(row.city)
     if(distance!==null)row.distance=Math.round(distance*10)/10
@@ -21,7 +22,7 @@ export async function snapshot(){
   const pages=Object.entries(dealers).map(([key,p])=>({key,checked:p.checked,error:p.error,count:p.items?.length}))
   return {checked:feed.checked,scanned:feed.scanned,searched:feed.searched,missing:feed.missing,
     pages,updated:state.updated,started:state.started,error:state.error,
-    rows:view(state,reviewed)}
+    rows:view(state,reviewed,specs)}
 }
 
 export async function build(){

@@ -6,6 +6,7 @@ index.html
 tracking.json
 dealers.json
 feed.json
+specs.json
 *.lock
 
 .env

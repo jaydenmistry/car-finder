@@ -10,6 +10,7 @@ export const files={
   feed:resolve(dir,'feed.json'),
   dealers:resolve(dir,'dealers.json'),
   tracking:resolve(dir,'tracking.json'),
+  specs:resolve(dir,'specs.json'),
   index:resolve(dir,'index.html'),
   lock:resolve(dir,'.refresh.lock')
 }

@@ -1,4 +1,5 @@
 import { readFile, writeFile, rename } from 'node:fs/promises'
+import { fillSpecs } from './specs.mjs'
 export const load=async name=>JSON.parse(await readFile(name,'utf8'))
 export async function save(name,obj){
   const tmp=name+'.'+process.pid+'.tmp'
@@ -49,7 +50,7 @@ const vinNotes={
   'JTHCE1BL1D5014489':['Odometer conflict. Service recorded at 115,022 miles, higher than the advertised 112,298.','https://www.carfax.com/Used-Lexus-GS-Atlanta-GA_w415_c16158',true,true],
   'JTHBE1BL2E5041956':['CARFAX reported minor damage and 19 service records. Ask for repair receipts.','https://www.carfax.com/Used-Lexus-GS-Atlanta-GA_w415_c16158',true]
 }
-export function view(state,reviewed){
+export function view(state,reviewed,specs={}){
   const rows=new Map(reviewed.map(r=>[r.url,{...r,snapshot:true}]))
   const alias=new Map(reviewed.filter(x=>x.links?.['Other FB link']).map(x=>[x.links['Other FB link'],x.url]))
   for(const [url,r] of Object.entries(state.records)){
@@ -83,6 +84,7 @@ export function view(state,reviewed){
     if(row.sold || r.missing || Date.parse(state.updated)-Date.parse(r.last)>day)row.inactive=true
     rows.set(id,row)
   }
+  for(const row of rows.values())fillSpecs(row,specs[row.vin])
   // One vehicle can have several independent asking prices. Share history signals and direct links.
   const vehicles=new Map()
   for(const row of rows.values()){

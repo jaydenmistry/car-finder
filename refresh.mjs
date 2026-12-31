@@ -8,6 +8,7 @@ import { open, unlink, stat } from 'node:fs/promises'
 import { updateDealers } from './dealers.mjs'
 import { advance, readOr, save } from './track.mjs'
 import { screen, sortMatches } from './rules.mjs'
+import { updateSpecs } from './specs.mjs'
 import { build } from './build.mjs'
 
 const makes=['Lexus','Subaru','Honda','Acura','Mazda','Toyota','Nissan','Mitsubishi','Infiniti','Scion']
@@ -121,6 +122,8 @@ async function refresh(){
   const state=advance(old,feed,dealers)
   state.error=error
   await save(files.tracking,state)
+  const specs=await updateSpecs(await readOr(files.specs,{}),Object.values(state.records).map(r=>r.row))
+  await save(files.specs,specs)
   await build()
   if(error) process.exitCode=1
 }
