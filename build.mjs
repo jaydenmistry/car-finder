@@ -28,7 +28,8 @@ export async function snapshot(){
 export async function build(){
   await prepareData()
   const payload=JSON.stringify(await snapshot()).replaceAll('<','\\u003c')
-  const logic=[await text('ranking.mjs'),await text('rules.mjs'),await text('reports.mjs')].join('\n').replace(/^export \{.*$/gm,'').replace(/^export /gm,'')
+  const logic=(await Promise.all(['cars.mjs','ranking.mjs','rules.mjs','reports.mjs'].map(text))).join('\n')
+    .replace(/^(?:import|export \{).*$/gm,'').replace(/^export /gm,'')
   // Keep the local snapshot portable, including its typefaces and artwork.
   const asset=async(file,type)=>'data:'+type+';base64,'+(await readFile('public/'+file)).toString('base64')
   const css=(await text('public/dashboard.css'))

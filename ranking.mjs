@@ -1,83 +1,125 @@
+import {modelYear,reliability,factoryPower,liters,isHybrid} from './cars.mjs'
+
 // Pure functions shared by the collector, the authenticated UI and portable builds.
 const clamp=(n,max)=>Math.max(0,Math.min(max,n))
 const tenth=n=>Math.round(n*10)/10
-const modelYear=r=>Number(r.name.match(/\b(?:19|20)\d{2}\b/)?.[0])||0
 const lexus=r=>/\blexus\b/i.test(r.name)
 export const vehicleKey=r=>/^[A-HJ-NPR-Z0-9]{17}$/.test(r.vin||'')?'vin:'+r.vin:'ad:'+r.url
 export const titleRisk=r=>!!r.titleWarnings?.length||/salvage|rebuilt|flood|lemon|branded|reconstruct|junk|no title/i.test(r.titleStatus||'')
 export const minorRepair=r=>r.accidents===1&&r.checks?.minor===true&&!r.serious&&!titleRisk(r)
 export const needsReview=r=>!!r.checks?.flagged||!!(r.damage||r.accidents>0)&&!minorRepair(r)
 
+// The same badge sits at different levels. Touring is a middle trim at Mazda and the top one at Honda.
+// Luxury makes start higher, since their base cars carry equipment other makes reserve for upper trims.
+const trims={
+  lexus:[[12,/Ultra Luxury|F[ -]?Sport|\bLuxury|Crafted/],[9,/Premium|Sport/],[7,/./]],
+  infiniti:[[12,/Red Sport|Sensory|Signature|Limited/],[11,/Sport/],[9,/Premium|Luxe|Essential|Technology|Touring/],[8,/Journey/],[5,/Pure/],[7,/./]],
+  acura:[[12,/Advance|A-?Spec|Type[- ][RS]/],[9,/Tech|Premium|Special Edition/],[7,/./]],
+  honda:[[12,/Touring|Type R/],[9,/EX-?L|\bSi\b/],[8,/Sport/],[6,/\bEX\b|\bSE\b|Special Edition/],[3,/\bLX\b/]],
+  toyota:[[12,/XSE|Limited|Touring|\bTRD\b/],[9,/XLE/],[6,/\bSE\b/],[3,/\bC?LE\b|\bL\b/]],
+  mazda:[[12,/Grand Touring|Signature|Reserve|Carbon/],[9,/Premium|Preferred|Club/],[7,/Touring|Select/],[4,/Sport|\bSV\b/]],
+  nissan:[[12,/Platinum|Nismo/],[10,/\bSL\b|\bSR\b|Touring/],[6,/\bSV\b/],[3,/\bS\b/]],
+  subaru:[[12,/Limited|Touring|\bSTI\b|\bGT\b/],[8,/Premium|Sport/],[3,/Base/]]
+}
+const otherTrims=[[12,/Limited|Touring|Platinum|Type S/],[9,/Premium|EX-?L|Technology|Luxury|Sport/],[6,/\bS[EV]\b|\bEX\b/],[3,/Base|\bL[XE]\b/]]
 function trimPoints(r){
-  const text=r.name+' '+(r.trim||'')
-  if(/\b(?:Ultra Luxury|F[ -]?Sport|Limited|Signature|Grand Touring Reserve|Type [RS]|Advance|XSE|STI|A-Spec|Platinum|Red Sport|Touring)\b/i.test(text))return 12
-  if(/\b(?:Premium|EX-?L|XLE|Luxe|Technology|Luxury|Sport|Si|TRD|SR)\b/i.test(text))return 9
-  if(/\b(?:SE|EX|SV|Special Edition)\b/i.test(text))return 6
-  if(/\b(?:Base|LX|LE)\b/i.test(text))return 3
-  return 5
+  const text=r.name+' '+(r.trim||''),brand=text.match(/\b(lexus|infiniti|acura|honda|toyota|mazda|nissan|subaru)/i)?.[1].toLowerCase()
+  return (trims[brand]||otherTrims).find(([,badge])=>new RegExp(badge.source,'i').test(text))?.[0]??5
 }
 
-function performance(r){
+function power(r){
   // Prefer actual specs over model-name hints. Unknown horsepower stays unknown.
   if(r.zeroToSixty>0)return clamp(15-(r.zeroToSixty-5.5)*3,15)
-  if(r.hp>0){
-    const hp=r.weightLb>0?r.hp*3600/r.weightLb:r.hp
-    return clamp(3+(hp-180)*.09+(r.hp>=300?1.5:0),15)
+  const rated=r.hp||factoryPower(r)
+  if(rated>0){
+    const hp=r.weightLb>0?rated*3600/r.weightLb:rated
+    return clamp(3+(hp-180)*.09+(rated>=300?1.5:0),15)
   }
   const text=r.name+' '+(r.engine||r.modelEngine||'')
-  if(/\b(?:STI|Type R|Type S|Q50 3\.0t|G37|M37|GS ?350|IS ?350|RLX)\b/i.test(text))return 13
-  if(/\b(?:WRX|V-?6|350|2\.0T|Turbo|Mazdaspeed\d?|Si|3\.7|3\.0t|3\.5|Avalon)\b/i.test(text))return 10
+  if(/\b(?:STI|Type R|Type S|Q50 3\.0t|[GM]37x?|GS ?350|IS ?350|RLX)\b/i.test(text))return 13
+  if(/\b(?:WRX|V-?6|350|2\.0T|Mazdaspeed\d?|Si|3\.7|3\.0t|3\.5|Avalon)\b|\bturbo/i.test(text))return 10
   return 5
 }
 
+// "Mazda Mazda6", "Mazda6", "G G37x" and "G37" are the same models under different site names.
 function family(r){
   const m=r.name.match(/\b(lexus|infiniti|nissan|acura|toyota|honda|mazda|subaru|scion|mitsubishi|suzuki|isuzu|datsun)\s*([\w-]+)/i)
   if(!m)return ''
-  const model=m[2].toLowerCase().replace(/^(is|es|gs|ls|rc|rx|nx)\d{3}[th]?$/,'$1')
-  return m[1].toLowerCase()+' '+model
+  const badge=m[1].toLowerCase()==='infiniti'&&r.name.match(/\b([GM]\d\d)/i)?.[1]
+  const mazda=m[1].toLowerCase()==='mazda'&&r.name.match(/\bmazda(speed)? ?([2356])\b/i)
+  const model=mazda?(mazda[1]||'')+mazda[2]:(badge||m[2]).toLowerCase().replace(/^(is|es|gs|ls|rc|rx|nx)\d{3}[th]?$/,'$1')
+  return m[1].toLowerCase()+' '+model.toLowerCase()
 }
 function powertrain(r){
-  const s=r.name+' '+(r.engine||r.modelEngine||'')
-  const size=s.match(/\b(\d\.\d)\s?(?:L|T)?\b/i)?.[1]
-  const badge=s.match(/\b(?:IS|GS|ES|LS|RC|RX)\s?(\d{3}[ht]?)\b/i)?.[1]
-  const cylinders=s.match(/\b([IVH])-?([468])\b/i)
-  return [badge?.toLowerCase(),size,cylinders&&cylinders[1].toLowerCase()+cylinders[2],
-    /hybrid/i.test(s)?'hybrid':/turbo|\d\.\dt\b/i.test(s)?'turbo':'',r.drive?.toUpperCase(),r.generation]
+  const text=r.name+' '+(r.engine||r.modelEngine||''),size=liters(r)
+  const badge=text.match(/\b(?:IS|GS|ES|LS|RC|RX)\s?(\d{3}[ht]?)\b/i)?.[1].toLowerCase()
+  const cylinders=r.cylinders||Number(text.match(/\b(?:[IVHL]|Inline|Flat)-?([468])\b/i)?.[1])
+  return [badge,size,cylinders,isHybrid(r)?'hybrid':size&&'gas',
+    /AWD|4WD|4X4/i.test(r.drive||'')?'AWD':/FWD|RWD/i.exec(r.drive||'')?.[0].toUpperCase(),r.generation]
 }
 function profileForPrice(r){
-  const seller=r.owner?'owner':r.dealer||r.group==='dealer'||r.source==='TrueCar'?'dealer':'unknown'
-  const history=minorRepair(r)?'repaired':r.accidents===0?'clear':'unknown'
+  const listed=/^(?:TrueCar|Autotrader|Cars\.com|CarGurus|CarMax|Carvana)$/.test(r.source)
+  const seller=r.owner?'owner':r.dealer||r.group==='dealer'||listed?'dealer':'unknown'
   const model=family(r)
-  return {row:r,key:model&&[model,seller,history,r.body].join('|'),year:modelYear(r),
-    trim:trimPoints(r),engine:powertrain(r),id:vehicleKey(r)}
+  const key=who=>model&&[model,who,minorRepair(r)?'repaired':'sound'].join('|')
+  return {row:r,key:key(seller),dealers:seller!=='dealer'&&key('dealer'),year:modelYear(r),hp:r.hp||factoryPower(r),
+    body:r.body==='Unknown'?'':r.body,trim:trimPoints(r),engine:powertrain(r),id:vehicleKey(r)}
+}
+const clash=(a,b)=>a&&b&&a!==b
+const similar=(p,q)=>Math.abs(q.year-p.year)<=4&&Math.abs(p.row.miles-q.row.miles)<=50000&&Math.abs(q.trim-p.trim)<=3&&
+  !clash(p.body,q.body)&&!p.engine.some((v,i)=>clash(v,q.engine[i]))&&!(p.hp&&q.hp&&Math.abs(p.hp-q.hp)>p.hp*.12)
+const gap=(p,q)=>Math.abs(p.year-q.year)/2+Math.abs(p.row.miles-q.row.miles)/25000
+
+// How asking prices move with age and mileage inside each model, from the local ads themselves.
+function priceTrend(pools){
+  let yy=0,ym=0,mm=0,yp=0,mp=0,count=0
+  for(const pool of pools){
+    if(pool.length<3)continue
+    const mean=value=>pool.reduce((sum,p)=>sum+value(p),0)/pool.length
+    const price=p=>Math.log(p.row.price),miles=p=>p.row.miles/10000
+    const averages=[mean(p=>p.year),mean(miles),mean(price)]
+    for(const p of pool){
+      const y=p.year-averages[0],m=miles(p)-averages[1],dollars=price(p)-averages[2]
+      yy+=y*y;ym+=y*m;mm+=m*m;yp+=y*dollars;mp+=m*dollars;count++
+    }
+  }
+  const divisor=yy*mm-ym*ym
+  // Too few ads to measure. These are the rates seen across several hundred local cars.
+  if(count<40||divisor<=0)return {year:.045,miles:-.044}
+  return {year:clamp((yp*mm-ym*mp)/divisor-.01,.09)+.01,miles:-clamp((ym*yp-yy*mp)/divisor-.01,.07)-.01}
 }
 
 // One recent ask per vehicle, including recent archived offers. No inferred sale prices.
-// Never mix the same vehicle into its own benchmark, even across different sites.
+// Never mix the same vehicle into its own benchmark, even across different sites. A dealer car
+// still waiting on a title check counts as an asking price. Cars with a known problem do not.
 export function compareAsks(rows,now=Date.now()){
   const profiles=rows.map(profileForPrice),pools=new Map()
   for(const p of profiles){
     const r=p.row,age=now-Date.parse(r.track?.last)
-    if(!p.key||!p.year||!p.id.startsWith('vin:')||!r.clean||r.sold||r.modified||r.group==='avoid'||titleRisk(r)||needsReview(r)||
+    if(!p.key||!p.year||!p.id.startsWith('vin:')||r.sold||r.modified||r.group==='avoid'||titleRisk(r)||needsReview(r)||
        !(age>=0&&age<=90*86400000)||!(r.price>=3000&&r.price<20000))continue
-    if(!pools.has(p.key))pools.set(p.key,[])
-    pools.get(p.key).push(p)
+    if(!pools.has(p.key))pools.set(p.key,new Map())
+    const pool=pools.get(p.key),prior=pool.get(p.id)?.row
+    if(!prior||prior.track.last<r.track.last||prior.track.last===r.track.last&&prior.price>r.price)pool.set(p.id,p)
   }
+  const cars=new Map([...pools].map(([key,pool])=>[key,[...pool.values()]]))
+  const trend=priceTrend(cars.values())
   return profiles.map(p=>{
-    const byVehicle=new Map()
-    for(const q of needsReview(p.row)||titleRisk(p.row)||p.row.modified?[]:pools.get(p.key)||[]){
-      if(q.id===p.id||Math.abs(q.year-p.year)>2||Math.abs(p.row.miles-q.row.miles)>25000||
-         Math.abs(q.trim-p.trim)>3||q.engine.some((v,i)=>v&&p.engine[i]&&v!==p.engine[i]))continue
-      const prior=byVehicle.get(q.id)
-      if(!prior||prior.track.last<q.row.track.last||
-        prior.track.last===q.row.track.last&&prior.price>q.row.price)byVehicle.set(q.id,q.row)
-    }
-    const comparables=[...byVehicle.values()].sort((a,b)=>a.price-b.price)
-      .map(({url,price,miles,name,inactive,track})=>({url,price,miles,name,inactive,last:track.last}))
-    const prices=comparables.map(r=>r.price)
+    const problem=needsReview(p.row)||titleRisk(p.row)||p.row.modified
+    const peersIn=key=>problem?[]:(cars.get(key)||[]).filter(q=>q.id!==p.id&&similar(p,q)).sort((a,b)=>gap(p,a)-gap(p,b)).slice(0,9)
+    // Private ads rarely publish a VIN. Dealer asks run about 5% higher locally, so they still make a useful guide.
+    const own=peersIn(p.key),dealers=p.dealers&&own.length<3?peersIn(p.dealers):[]
+    const peers=dealers.length>=3?dealers:own
+    // Restate each ask at this car's year and mileage, then take the middle of the nearest nine.
+    const comparables=peers.map(q=>{
+      const {url,price,miles,name,inactive,track,clean}=q.row
+      const change=trend.year*(p.year-q.year)+trend.miles*(p.row.miles-miles)/10000
+      return {url,price,adjusted:Math.round(price*Math.exp(change)),miles,name,inactive,clean:!!clean,last:track.last}
+    }).sort((a,b)=>a.adjusted-b.adjusted)
+    const prices=comparables.map(r=>r.adjusted)
     const count=prices.length,mid=Math.floor(count/2)
     const median=count>=3?Math.round((prices[mid]+prices[count-1-mid])/2):null
-    return {...p.row,market:{count,median},comparables}
+    return {...p.row,market:peers===dealers?{count,median,dealers:true}:{count,median},comparables}
   })
 }
 
@@ -89,23 +131,31 @@ export function applyChecks(row,checks){
     group:clean&&row.group==='owners'?'verified':row.group}
 }
 
+// Local estimates miss by about 7% when tested on cars with a known ask. A smaller gap is a fair price.
+export const fairGap=.07
+// Points per component. They add up to 100.
+const weights={value:25,reliability:20,power:13,mileage:12,trim:10,history:8,price:5,year:4,sedan:3}
 export function rank(r){
   const count=r.market?.count||0
   const benchmark=r.market?.median||r.localRef||r.guide||null
-  const source=r.market?.median?'Local median':r.localRef?'Local comparison':r.guide?(r.manual?'Your reference':'KBB guide'):r.rating?'Source rating':'Insufficient data'
+  const source=r.market?.median?r.market.dealers?'Dealer median':'Local median':r.localRef?'Local comparison':r.guide?(r.manual?'Your reference':'KBB guide'):r.rating?'Source rating':'Insufficient data'
   const savings=benchmark?benchmark-r.price:null
-  const value=benchmark?clamp(16+clamp(Math.abs(savings)/benchmark*80,r.market?.median?16:8)*Math.sign(savings),32):
-    ({EXCELLENT:24,GREAT:21,FAIR:16,HIGH:6}[r.rating]??16)
-  const documented=minorRepair(r)
-  const history=clamp((r.clean?4:0)+(r.accidents!=null?2:0)+(r.checks?.service?4:0),10)
+  const rated={EXCELLENT:.75,GREAT:.65,FAIR:.5,HIGH:.2}[r.rating]
+  // Half the points mean a fair or unknown price. More nearby cars make the local estimate count for more.
+  const edge=benchmark?clamp((Math.abs(savings)/benchmark-fairGap)/.18,1)*Math.sign(savings):0
+  const local=benchmark?.5+edge*(r.market?.median?.5:.25):rated??.5
+  const trust=rated===undefined?1:r.market?.median?count/(count+3):.5
+  const value=local*trust+(rated??.5)*(1-trust)
+  const documented=minorRepair(r),dependable=reliability(r)
+  const history=((r.clean?4:0)+(r.accidents!=null?2:0)+(r.checks?.service?4:0))/10
   const miles=r.miles-(r.checks?.service?Math.max(0,r.miles-100000)*.4:0)
   const adjustment=lexus(r)?2000:0
   const parts=[
-    ['Market value',value,32],['Performance',performance(r),15],
-    ['Mileage',clamp((150000-miles)/6400,14),14],['Trim & equipment',trimPoints(r),12],
-    ['History & records',history,10],['Affordability',clamp((20000-r.price+adjustment)/1250,8),8],
-    ['Model year',clamp((modelYear(r)-2010)/2,6),6],['Body style',r.body==='Sedan'?3:0,3]
-  ].map(([key,points,max])=>[key,tenth(points),max])
+    ['Market value',value,weights.value],['Reliability',dependable.points/20,weights.reliability],['Performance',power(r)/15,weights.power],
+    ['Mileage',(150000-miles)/90000,weights.mileage],['Trim & equipment',trimPoints(r)/12,weights.trim],
+    ['History & records',history,weights.history],['Affordability',(20000-r.price+adjustment)/10000,weights.price],
+    ['Model year',(modelYear(r)-2010)/12,weights.year],['Body style',r.body==='Sedan'?1:0,weights.sedan]
+  ].map(([key,share,max])=>[key,tenth(clamp(share,1)*max),max])
   if(r.checks?.flagged)parts.push(['Flagged by reviewer',-10])
   else if(documented)parts.push(['Documented minor accident',-4])
   else if(needsReview(r))parts.push(['Unresolved history',-10])
@@ -115,9 +165,11 @@ export function rank(r){
   const risky=needsReview(r)||titleRisk(r)||!r.clean||r.group==='avoid'||r.inactive||r.sold
   const high=!risky&&count>=5&&r.market?.median&&r.accidents!=null&&r.hp>0&&r.checks?.service&&r.vin
   const confidence=high?'High':!risky&&(benchmark||r.rating)&&r.accidents!=null?'Medium':'Low'
-  const verdict=r.inactive||r.sold?'Archived':risky?'Needs review':score>=90&&high&&savings>0?'Exceptional deal':
-    score>=80&&confidence!=='Low'&&value>16?'Strong deal':score>=70?'Worth considering':score>=60?'Consider negotiating':'Low priority'
-  return {parts,score,confidence,verdict,source,benchmark,savings,count,adjustment,value:tenth(value)}
+  const verdict=r.inactive||r.sold?'Archived':risky?'Needs review':score>=85&&high&&value>=.6?'Exceptional deal':
+    score>=72&&confidence!=='Low'&&value>=.6?'Strong deal':score>=66?'Worth considering':score>=60?'Consider negotiating':'Low priority'
+  return {parts,score,confidence,verdict,source,benchmark,savings,count,adjustment,reliability:dependable,value:parts[0][1],
+    // Far below similar cars usually has a reason. Ask before driving over.
+    cheap:!!r.market?.median&&savings>benchmark*.25}
 }
 
 export const priority=row=>rank(row).score
@@ -132,5 +184,9 @@ export function shortlist(row,{beforeFirstScan=false}={}){
   if(!row.clean||row.sold||row.inactive||row.group==='avoid'||titleRisk(row)||needsReview(row)||
     row.price>=20000||row.miles>150000||row.distance>60||row.rating==='HIGH'||row.modified||
     (row.mpg&&parseInt(row.mpg)<=15)||row.owner&&!row.verified)return false
-  return priority(row)>=60&&(performance(row)>=9||trimPoints(row)>=9)
+  // Under about 170 hp is too slow at any price. A serious known defect needs complete service records first.
+  return priority(row)>=60&&power(row)>=2&&(power(row)>=9||trimPoints(row)>=9)&&reliability(row).points>=7
 }
+// Cars held back only by an unconfirmed title. Everything else already meets Best matches.
+export const awaitingTitle=row=>!row.clean&&row.group!=='avoid'&&!titleRisk(row)&&
+  shortlist({...row,clean:true,verified:true})

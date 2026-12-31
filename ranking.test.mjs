@@ -1,14 +1,19 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {rank,priority,compareAsks,shortlist,applyChecks,needsReview} from './ranking.mjs'
+import {rank,priority,compareAsks,shortlist,awaitingTitle,applyChecks,needsReview} from './ranking.mjs'
 
 const now=Date.UTC(2026,11,30)
 const offer={name:'2019 Infiniti Q50 3.0t Luxe',source:'TrueCar',price:15997,miles:83760,
   body:'Sedan',clean:true,hp:300,accidents:0,track:{last:new Date(now).toISOString()}}
-test('the eight weights and choices match the buyer comparisons',()=>{
-  assert.deepEqual(rank(offer).parts.map(p=>p[2]),[32,15,14,12,10,8,6,3])
+const points=(row,label)=>rank(row).parts.find(([key])=>key===label)[1]
+test('the nine weights and choices match the buyer comparisons',()=>{
+  const weights=rank(offer).parts.map(p=>p[2])
+  assert.deepEqual(weights,[25,20,13,12,10,8,5,4,3])
+  assert.equal(weights.reduce((a,b)=>a+b),100)
   const newer={...offer,name:offer.name.replace('2019','2021'),price:19275,miles:72502}
   assert.ok(priority(newer)>priority(offer))
+  const local=(car,median,count)=>({...car,rating:'EXCELLENT',market:{median,count}})
+  assert.ok(priority(local(newer,18360,5))>priority(local(offer,16794,7)))
   const tlx={...offer,name:'2018 Acura TLX',checks:{service:true}}
   const top={...tlx,name:tlx.name+' Advance',miles:115000,hp:310}
   assert.ok(priority(top)>priority({...tlx,name:tlx.name+' Technology',miles:85000,hp:250}))
@@ -23,7 +28,7 @@ test('lexus premium affects affordability only, never eligibility or dollar savi
   assert.equal(result.adjustment,2000)
   assert.equal(result.savings,1000)
   assert.equal(result.value,rank({...car,name:'Acura TLX'}).value)
-  assert.equal(result.parts[5][1],rank({...offer,price:15000}).parts[5][1])
+  assert.equal(points(car,'Affordability'),points({...offer,price:15000},'Affordability'))
   assert.equal(shortlist({...car,price:20000}),false)
 })
 test('one documented minor repair costs exactly four points and keeps the car eligible',()=>{
@@ -48,8 +53,53 @@ test('use a median of distinct comparable VINs, excluding stale, mismatched and 
   assert.deepEqual(priced.market,{median:15000,count:3})
   assert.deepEqual(priced.comparables.map(r=>r.url),peers.map(r=>r.url))
   assert.equal(rank(priced).savings,2500)
+  // A gap inside the usual error of the estimate earns nothing. A site rating tempers a thin comparison.
+  const at=(price,patch={})=>rank({...target,price,market:{median:15000,count:3},...patch}).value
+  assert.equal(at(14100),12.5)
+  assert.ok(at(12500)>12.5&&at(17500)<12.5)
+  assert.ok(at(12500,{rating:'HIGH'})<at(12500)&&at(17500,{rating:'EXCELLENT'})>at(17500))
   const [thin]=compareAsks([target,...peers.slice(0,2)],now)
   assert.equal(rank(thin).benchmark,null)
   assert.equal(rank(thin).confidence,'Low')
   assert.notEqual(rank(thin).verdict,'Exceptional deal')
+})
+test('comparisons include dealer cars awaiting a title check and separate engines, bodies and power',()=>{
+  const last=new Date(now).toISOString()
+  const car=(i,name,price,patch={})=>({name,price,miles:80000,source:'Example Motors',dealer:'Example Motors',group:'pending',clean:false,
+    vin:String(i).padStart(17,'0'),url:'car'+i,body:'Sedan',track:{last},...patch})
+  const target=car(1,'2016 Mazda Mazda6 Touring',12000,{engine:'2.5L I4',clean:true,source:'TrueCar'})
+  const rows=[target,car(2,'2016 MAZDA6 Touring',13000),car(3,'2017 Mazda6 i Touring',14000,{body:'Unknown'}),car(4,'2015 Mazda Mazda6 Sport',11000),
+    car(5,'2018 Mazda Mazda6 Signature',9000),car(6,'2016 Mazda Mazda3 Touring',8000),car(7,'2016 Mazda6 Touring',7000,{body:'Other'}),
+    car(8,'2016 Mazda6 Touring',6500,{damage:true}),car(9,'2016 Mazda6 Touring',6400,{group:'avoid'})]
+  const [priced]=compareAsks(rows,now)
+  assert.deepEqual(priced.comparables.map(r=>[r.url,r.clean]),[['car4',false],['car2',false],['car3',false]])
+  // Newer and older cars are restated at the target's year before taking the median.
+  assert.deepEqual(priced.comparables.map(r=>[r.price,r.adjusted]),[[11000,11506],[13000,13000],[14000,13384]])
+  assert.equal(priced.market.median,13000)
+  const [worn]=compareAsks([{...target,miles:120000},...rows.slice(1)],now)
+  assert.ok(worn.market.median<11500)
+  const [owner]=compareAsks([{...target,vin:undefined,url:'owner',owner:true,source:'Facebook',dealer:undefined,group:'inbox'},...rows],now)
+  assert.deepEqual([owner.market.dealers,owner.market.count,rank(owner).source],[true,4,'Dealer median'])
+  assert.equal(rank({...target,price:9000,market:{median:13000,count:3}}).cheap,true)
+  assert.equal(rank(priced).cheap,false)
+})
+test('a car held back only by its title waits in its own list until someone checks it',()=>{
+  const pending={...offer,vin:'JTH12345678900001',clean:false,group:'pending'}
+  assert.equal(shortlist(pending),false)
+  assert.equal(awaitingTitle(pending),true)
+  assert.equal(shortlist(applyChecks(pending,{clean:true})),true)
+  assert.equal(awaitingTitle(applyChecks(pending,{clean:true})),false)
+  for(const change of [{titleStatus:'salvage'},{accidents:2},{group:'avoid'},{price:20000},{sold:true}])
+    assert.equal(awaitingTitle({...pending,...change}),false)
+})
+test('trims and turbo engines are judged by what each maker means',()=>{
+  const trim=name=>points({...offer,name},'Trim & equipment')
+  assert.ok(trim('2017 Honda Accord Touring')>trim('2017 Mazda6 Touring'))
+  assert.ok(trim('2017 Mazda6 Grand Touring')>trim('2017 Mazda6 Touring'))
+  assert.ok(trim('2017 Nissan Maxima SL')>trim('2017 Nissan Maxima SV'))
+  assert.equal(trim('2017 Infiniti Q50 3.0t LUXE'),trim('2017 Infiniti Q50 3.0t Luxe'))
+  const quick=(name,engine)=>points({...offer,name,engine,hp:undefined},'Performance')
+  assert.ok(quick('2019 Mazda Mazda6 Signature','2.5L Inline-4 Gas Turbocharged')>quick('2019 Mazda Mazda6 Sport','2.5L Inline-4 Gas'))
+  assert.equal(quick('2012 Infiniti G G37x Sedan AWD'),13)
+  assert.ok(quick('2016 Unlisted Example','2.0L Turbocharged')>quick('2016 Unlisted Example','2.0L'))
 })
