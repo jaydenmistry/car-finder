@@ -1,4 +1,5 @@
 import { ownerBatch } from './marketcheck.mjs'
+import { announce,discordWebhook,hostedRows,post } from './notify.mjs'
 import { parseAlerts,webhookAllowed } from './alerts.mjs'
 import { vehicleKey,titleRisk } from './ranking.mjs'
 import { files } from './paths.mjs'
@@ -31,7 +32,9 @@ const month=()=>new Date().toISOString().slice(0,7)
 const usage=()=>({used:accounts.usage(month()),limit:monthlyLimit})
 let nextLookup=0
 const hour=3600000
-let lastAttempt=0, busy=false, failed=false
+let lastAttempt=0, busy=false, failed=false, misses=0
+const discord=discordWebhook(process.env.DISCORD_WEBHOOK_URL)
+let discordState=discord?'waiting for the first scan':'off'
 await build()
 const accounts=openAccounts(process.env.CAR_FINDER_OWNER_ID?.trim())
 const auth=createAuth(origin,accounts,github)
@@ -53,13 +56,34 @@ const photos=new Map(JSON.parse(await readFile('review.json','utf8')).filter(r=>
 const initial=await readOr(files.tracking,{})
 lastAttempt=Date.parse(initial.updated)||0
 
+// One message at a time, so a scan and an email import cannot announce the same car twice.
+let messages=Promise.resolve()
+function tell(warning){
+  if(!discord||!accounts.owner)return
+  messages=messages.then(async()=>{
+    if(warning)return post(discord,{content:warning})
+    const {rows,updated}=await snapshot()
+    if(!updated)return
+    const saved=accounts.saves(accounts.owner.id).saved||[]
+    const sent=await announce({webhook:discord,origin,store:accounts,saved,rows:hostedRows(rows,accounts.shared())})
+    discordState='on'
+    if(sent)console.log('Discord alerts sent',sent)
+  }).catch(error=>{discordState='failing';console.error('Discord alert failed.',error.message)})
+}
+
 function check(){
   if(busy || (Date.now()-lastAttempt<60000))return false
   busy=true
   lastAttempt=Date.now()
   const child=spawn(process.execPath,['refresh.mjs'],{env:refreshEnv,stdio:'inherit',timeout:600000})
   child.on('error',err=>console.error('Check failed',err.message))
-  child.on('close',code=>{busy=false;failed=code!==0;console.log('Check completed',new Date().toISOString(),code)})
+  child.on('close',code=>{
+    busy=false;failed=code!==0
+    misses=failed?misses+1:0
+    console.log('Check completed',new Date().toISOString(),code)
+    tell()
+    if(misses===3)tell('Car Finder could not finish its last three scans. The dashboard is showing older results. Check the container logs.')
+  })
   return true
 }
 const server=createServer(async (req,res)=>{
@@ -94,7 +118,7 @@ const server=createServer(async (req,res)=>{
       let message
       try{message=await readJSON(req)}catch{return send(400,{})}
       const rows=parseAlerts(message)
-      if(rows.length)accounts.importAlerts(rows)
+      if(rows.length){accounts.importAlerts(rows);tell()}
       return send(200,{received:rows.length,complete:rows.filter(r=>r.complete).length})
     }
     if(path.startsWith('/auth/'))return await auth.handle(req,res,send)
@@ -169,7 +193,7 @@ const server=createServer(async (req,res)=>{
     if(req.url==='/data')return send(200,await snapshot())
     if(req.url==='/status'){
       const state=await readOr(files.tracking,{})
-      return send(200,{busy,failed,ownerSearch:!!apiKey,usage:usage(),shared:accounts.sharedVersion(),saves:accounts.saves(user.id).updated,alertsEnabled:alertToken?.length>=32,account:user.id,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
+      return send(200,{busy,failed,ownerSearch:!!apiKey,usage:usage(),shared:accounts.sharedVersion(),saves:accounts.saves(user.id).updated,discord:discordState,alertsEnabled:alertToken?.length>=32,account:user.id,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
     }
     send(404,{})
   }catch{console.error('Request failed');send(503,{error:'Unable to complete this request.'})}
@@ -178,6 +202,7 @@ server.listen(port,host,()=>{
   console.log('Car Finder listening on '+origin)
   function schedule(){if(Date.now()-lastAttempt>=hour)check()}
   schedule()
+  if(!busy)tell()
   const timer=setInterval(schedule,15000)
   // Let an in-flight refresh finish writing the volume and release its lock.
   function stop(){

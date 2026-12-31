@@ -46,7 +46,7 @@ async function fixture(t,settings={}){
 
 test('browser and refresh processes inherit only the app settings they need',()=>{
   const source={PATH:'bin',CAR_FINDER_LEGACY:'unused',GITHUB_CLIENT_SECRET:'unused',
-    MARKETCHECK_API_KEY:'unused',CAR_FINDER_CENTER:'test',CAR_FINDER_DATA_DIR:'data'}
+    MARKETCHECK_API_KEY:'unused',DISCORD_WEBHOOK_URL:'unused',CAR_FINDER_CENTER:'test',CAR_FINDER_DATA_DIR:'data'}
   assert.deepEqual(workerEnv(source),{PATH:'bin'})
   assert.deepEqual(workerEnv(source,['CAR_FINDER_CENTER','CAR_FINDER_DATA_DIR']),
     {PATH:'bin',CAR_FINDER_CENTER:'test',CAR_FINDER_DATA_DIR:'data'})
@@ -298,4 +298,31 @@ test('the hosted page is compressed and links its photos',async t=>{
   const response=await fetch('http://127.0.0.1:'+app.port+'/healthz')
   assert.equal(response.headers.get('content-encoding'),null)
   assert.equal((await call('/data',{cookie,'accept-encoding':'gzip'})).headers['content-encoding'],'gzip')
+})
+
+test('discord hears about the connection once and about new owner ads right away',async t=>{
+  const token='fixture'.repeat(6)
+  const {app,call,github}=await fixture(t,{CAR_FINDER_ALERT_TOKEN:token,DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/123/fixture-token'})
+  const messages=async count=>{
+    for(let i=0;i<60;i++){
+      const lines=(await readFile(join(app.dir,'discord.log'),'utf8').catch(()=>'')).trim().split('\n').filter(Boolean).map(line=>JSON.parse(line))
+      if(lines.length>=count)return lines
+      await new Promise(resolve=>setTimeout(resolve,100))
+    }
+    throw Error('No Discord message arrived')
+  }
+  const [intro]=await messages(1)
+  assert.match(intro.content,/connected.*best matches/)
+  assert.deepEqual(intro.allowed_mentions,{parse:[]})
+  assert.ok(intro.embeds.length&&intro.embeds.every(e=>e.url.startsWith(origin+'/dashboard#car=')))
+  const ad={url:'https://atlanta.craigslist.org/atl/cto/d/example/1234567890.html',name:'2017 Lexus IS 350 F Sport @everyone',price:11000,miles:64000,city:'Atlanta'}
+  await call('/hooks/alerts',{authorization:'Bearer '+token},{listings:[{...ad,name:ad.name.replace(' @everyone','')}]})
+  const [,lead]=await messages(2)
+  assert.match(lead.content,/Needs a check.*2017 Lexus IS 350 F Sport.*\$11,000/)
+  assert.match(lead.embeds[0].description,/Title not confirmed/)
+  await app.restart()
+  const {cookie}=await github('owner')
+  assert.equal(JSON.parse((await call('/status',{cookie})).body).discord!=='off',true)
+  await new Promise(resolve=>setTimeout(resolve,600))
+  assert.equal((await messages(2)).length,2)
 })

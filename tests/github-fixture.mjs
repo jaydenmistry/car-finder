@@ -1,5 +1,7 @@
 // Imported only by the isolated test server. No external identity or vehicle requests.
 import assert from 'node:assert/strict'
+import { appendFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { digest } from '../github.mjs'
 
 const users={
@@ -20,6 +22,10 @@ globalThis.fetch=async (input,options)=>{
   if(url==='https://api.github.com/user'){
     const role=options.headers.Authorization.split('Bearer mock-')[1]
     return Response.json(users[role])
+  }
+  if(url==='https://discord.com/api/webhooks/123/fixture-token'){
+    appendFileSync(join(process.env.CAR_FINDER_DATA_DIR,'discord.log'),options.body+'\n')
+    return new Response(null,{status:204})
   }
   if(url.toLowerCase()==='https://api.github.com/users/guest')
     return Response.json({type:'User',...users.member})

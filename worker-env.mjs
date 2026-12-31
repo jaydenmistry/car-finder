@@ -3,7 +3,7 @@
 export function workerEnv(source,settings=[]){
   const env={...source}
   for(const name of Object.keys(env)){
-    if(/^(CAR_FINDER_|GITHUB_CLIENT_|MARKETCHECK_)/.test(name)&&!settings.includes(name))delete env[name]
+    if(/^(CAR_FINDER_|GITHUB_CLIENT_|MARKETCHECK_|DISCORD_)/.test(name)&&!settings.includes(name))delete env[name]
   }
   return env
 }
