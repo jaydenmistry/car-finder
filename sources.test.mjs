@@ -5,7 +5,7 @@ import {dealerBatch} from './dealers.mjs'
 import {ownerBatch} from './marketcheck.mjs'
 import {parseAlerts,webhookAllowed} from './alerts.mjs'
 import {reportLinks,summarizeReport,hasReport} from './reports.mjs'
-import {parseCards,parseLuxury,parseLocalInventory,cruiserAd,detailReport} from './inventory.mjs'
+import {parseCards,luxuryCards,readCards,readInventory,readLuxury,collapsed,parseLocalInventory,cruiserAd,detailReport} from './inventory.mjs'
 import {advance,view} from './track.mjs'
 
 const vin='JTH12345678900001'
@@ -49,13 +49,57 @@ test('dealer cards prefer visible pricing and never borrow an adjacent report',(
   const inventory={results:[car,{...car,price:null},{...car,url:'/inventory/'+second}]}
   assert.equal(parseLocalInventory(nextData({inventory})).rows.length,1)
   assert.throws(()=>parseLocalInventory('layout changed'))
-  const path='/Inventory/Details/abcd'
-  const schema={name,vehicleIdentificationNumber:vin,url:'https://www.gwinnettluxurymotors.com'+path,
+})
+
+const none=async()=>{}
+test('dealer inventories read every page and reject an answer that repeats page one',async()=>{
+  const card=id=>'<div class="i08r-invMainCell row"><a aria-label="'+name+'" href="/vdp/'+id+'/details"></a>'+
+    '<p class="i08r_optVin"><label>VIN</label>'+id+'</p><p class="i08r_optMileage"><label>Mileage</label>83,000</p><span class="price-2">$15,500</span></div>'
+  const asked=[]
+  const pages=url=>{
+    asked.push(new URL(url).searchParams)
+    const page=Number(asked.at(-1).get('page')||1)
+    return card(page===1?vin:second)+'<span class="pager-summary"> Page: '+page+' of 2 (2 vehicles) </span>'
+  }
+  const rows=await readCards('https://www.vccarsg.com/inventory',async url=>pages(url),none)
+  assert.deepEqual(rows.map(r=>r.vin),[vin,second])
+  assert.deepEqual(asked.map(q=>[q.get('pagesize'),q.get('page')]),[['96',null],['96','2']])
+  const first=pages('https://www.vccarsg.com/inventory')
+  await assert.rejects(readCards('https://www.vccarsg.com/inventory',async()=>first,none),/Page 2 did not load/)
+})
+test('a short inventory page is retried and an incomplete read is refused',async()=>{
+  const site='https://www.atlantabestusedcars.com/cars'
+  const car=n=>({status:'active',condition:'Pre-owned',dealer:{city:'Marietta',state:'GA',name:'Dealer'},title:name,
+    vin:'JTH'+String(n).padStart(14,'0'),mileage:82000,price:13900,url:'/inventory/JTH'+String(n).padStart(14,'0')})
+  const page=(from,count,total=30)=>nextData({inventory:{results:Array.from({length:count},(_,i)=>car(from+i)),meta:{total}}})
+  const answers=[page(0,10),page(0,25),page(25,5)]
+  assert.equal((await readInventory(site,5,async()=>answers.shift(),none)).length,30)
+  assert.equal(answers.length,0)
+  await assert.rejects(readInventory(site,5,async()=>page(0,0,30),none),/Only 0 of 30/)
+  const old={items:Array(94).fill({})}
+  assert.equal(collapsed(old,Array(35)),true)
+  assert.equal(collapsed({...old,short:true},Array(35)),false)
+  assert.equal(collapsed(old,Array(60)),false)
+  assert.equal(collapsed(undefined,[]),false)
+})
+test('cars without a VIN on the results page are opened once and repriced after that',async()=>{
+  const origin='https://www.gwinnettluxurymotors.com',path='/Inventory/Details/abcd'
+  const card=(price,link=path)=>'<li class="vehicle-card flex"><a href="'+link+'"><h2 class="inventory-title"><span>'+name+'</span> <!--!--><span>AWD</span></h2></a>'+
+    '<span class="dollar-symbol" b-1>$</span>'+price+'</div><div>Mileage</div> <div class="value">72,000</div><a href="'+report+'"></a></li>'
+  const schema={name,vehicleIdentificationNumber:vin,url:origin+path,
     offers:{availability:'InStock',priceCurrency:'USD',price:15600},mileageFromOdometer:{value:72000,unitCode:'SMI'}}
-  const html='<li class="vehicle-card flex"><a href="'+path+'"></a><a href="'+report+'"></a></li>'+
-    '<script type="application/ld+json">'+JSON.stringify(schema)+'</script>'
-  assert.equal(parseLuxury(html)[0].carfax,report)
-  assert.deepEqual(parseLuxury(html.replace('abcd','ffff')),[])
+  const detail='<script type="application/ld+json">'+JSON.stringify(schema)+'</script>'
+  const opened=[]
+  const request=async url=>{opened.push(url);return detail}
+  const list=luxuryCards(card('15,600')+card('25,600','/Inventory/Details/ffff'))
+  assert.equal(list[0].name,name+' AWD')
+  const [row]=await readLuxury([],async()=>list,request,none)
+  assert.deepEqual([row.vin,row.price,row.carfax],[vin,15600,report])
+  assert.deepEqual(opened,[origin+path])
+  const [later]=await readLuxury([row],async()=>luxuryCards(card('14,900')),request,none)
+  assert.deepEqual([later.vin,later.price,opened.length],[vin,14900,1])
+  assert.deepEqual(await readLuxury([],async()=>luxuryCards(card('15,600','/Inventory/Details/bbbb')),request,none),[])
+  assert.throws(()=>luxuryCards('<div>changed</div>'))
 })
 
 test('matching one-accident reports remain reviewable after duplicate VIN matching',()=>{

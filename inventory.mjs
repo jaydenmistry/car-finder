@@ -69,29 +69,33 @@ export function parseCards(html,site=choice){
   })
 }
 
-export function parseLuxury(html){
-  const links=new Map()
-  for(const card of html.split(/<li class="vehicle-card /).slice(1)){
+// Search results show the price with fees, but the VIN appears only on each car's own page.
+export function luxuryCards(html){
+  const cards=html.replace(/<!--[\s\S]*?-->/g,'').split(/<li class="vehicle-card /).slice(1)
+  if(!cards.length)throw Error('Inventory layout changed')
+  return cards.flatMap(card=>{
     const path=card.match(/href="(\/Inventory\/Details\/[\da-f-]+)"/i)?.[1]
-    if(path)links.set(path,reportHref(card))
-  }
-  const rows=[]
+    const name=card.match(/<h2 class="inventory-title">([\s\S]*?)<\/h2>/)?.[1].replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim()
+    if(!path||!name)return []
+    return [{name,url:new URL(path,luxury).href,carfax:reportHref(card),
+      price:number(card.match(/dollar-symbol[^>]*>\$<\/span>\s*([\d,]+)/)?.[1]),
+      miles:number(card.match(/Mileage<\/div>\s*<div class="value">([\d,]+)/)?.[1])}]
+  })
+}
+export function parseLuxury(html,card){
   for(const script of html.matchAll(/<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)){
     if(!script[1].includes('vehicleIdentificationNumber'))continue
     const v=JSON.parse(script[1])
-    if(!URL.canParse(v.url)||!links.has(new URL(v.url).pathname)||v.offers?.availability!=='InStock'||v.offers.priceCurrency!=='USD')continue
+    if(v.url!==card.url||v.offers?.availability!=='InStock'||v.offers.priceCurrency!=='USD')continue
     const engine=v.vehicleEngine
-    const ad=inventoryAd(luxury,{name:[v.name,v.vehicleConfiguration].filter(Boolean).join(' '),url:v.url,
+    return inventoryAd(luxury,{name:[v.name,v.vehicleConfiguration].filter(Boolean).join(' '),url:v.url,
       body:v.bodyType,vin:v.vehicleIdentificationNumber,city:'Buford',dealer:'Gwinnett Luxury Motors',
       price:number(v.offers.price),miles:v.mileageFromOdometer?.unitCode==='SMI'?v.mileageFromOdometer.value:null,
       hp:engine?.enginePower?.unitText==='HP'?engine.enginePower.value:undefined,
       engine:engine?.engineDisplacement?.unitCode==='LTR'?engine.engineDisplacement.value+'L':undefined,
       transmission:v.vehicleTransmission,exterior:v.color,photo:/^https:\/\/cdn\d+\.carsforsale\.com\//.test(v.image)?v.image:undefined,
-      carfax:links.get(new URL(v.url).pathname)})
-    if(ad)rows.push(ad)
+      carfax:card.carfax})
   }
-  if(!links.size||!html.includes('vehicleIdentificationNumber'))throw Error('Inventory layout changed')
-  return rows
 }
 
 export function detailReport(html,vin){
@@ -145,20 +149,47 @@ async function get(url){
   if(!res.ok)throw Error('HTTP '+res.status)
   return res.text()
 }
-async function readInventory(site,maxPages){
-  const items=[]
-  for(let page=1;page<=maxPages;page++){
-    const {rows,total,returned}=parseLocalInventory(await get(site+(page>1?'/page/'+page:'')),site)
-    items.push(...rows)
-    if(!returned||returned<25||25*page>=total)break
-    await new Promise(resolve=>setTimeout(resolve,800))
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+// These sites print "Page: 2 of 7 (638 vehicles)" beside the results.
+export async function readCards(site,request=get,pause=wait){
+  const rows=[]
+  for(let page=1,last=1;page<=last;page++){
+    if(page>1)await pause(800)
+    const url=new URL(site)
+    url.searchParams.set('pagesize','96')
+    if(page>1)url.searchParams.set('page',page)
+    const html=await request(url.href)
+    const [,current,pages]=html.match(/Page:\s*(\d+) of (\d+)/)||[]
+    if(Number(current)!==page)throw Error('Page '+page+' did not load')
+    last=Math.min(Number(pages),12)
+    rows.push(...parseCards(html,site))
   }
+  return rows
+}
+export async function readInventory(site,maxPages=20,request=get,pause=wait){
+  const items=[]
+  let read=0,total=0
+  for(let page=1;page<=maxPages;page++){
+    const load=async()=>parseLocalInventory(await request(site+(page>1?'/page/'+page:'')),site)
+    let batch=await load()
+    // A short page in the middle is a partial answer. Ask once more before moving on.
+    if(batch.returned<25&&read+batch.returned<batch.total){
+      await pause(2500)
+      batch=await load()
+    }
+    items.push(...batch.rows)
+    read+=batch.returned
+    total=batch.total
+    if(!batch.returned||read>=total)break
+    await pause(800)
+  }
+  if(read<Math.min(total,maxPages*25)*.9)throw Error('Only '+read+' of '+total+' cars loaded')
   return items
 }
 // Read only dealer-hosted pages. Fetch a few report links per rotation, reusing the
 // links already observed for unchanged VINs. CARFAX itself is opened by the buyer.
 async function readBest(previous=[]){
-  const rows=await readInventory(best,12)
+  const rows=await readInventory(best)
   const known=new Map(previous.map(r=>[r.vin,r]))
   for(const row of rows){
     const old=known.get(row.vin)
@@ -169,22 +200,71 @@ async function readBest(previous=[]){
   const pending=rows.filter(r=>!r.carfax||Date.now()-r.reportChecked>7*86400000)
     .sort((a,b)=>(a.reportChecked||0)-(b.reportChecked||0))
   for(const row of pending.slice(0,10)){
-    await new Promise(resolve=>setTimeout(resolve,850))
+    await wait(850)
     row.reportChecked=Date.now()
     try{row.carfax=detailReport(await get(row.url),row.vin)}
     catch{break}
   }
   return rows
 }
+// The next pages arrive over a live connection, so a browser has to turn them.
+async function luxuryPages(){
+  const browser=await launch()
+  try{
+    const page=await browser.newPage()
+    page.setDefaultTimeout(12000)
+    await page.route('**/*',r=>{
+      const req=r.request(),host=new URL(req.url()).hostname
+      return ['image','font','media'].includes(req.resourceType())||/(^|\.)(carfax|google|googletagmanager)\.com$/i.test(host)?r.abort():r.continue()
+    })
+    await page.goto(luxury,{waitUntil:'domcontentloaded'})
+    const summary=await page.locator('[data-role="pager"]').first().innerText()
+    const total=number(summary.match(/of\s+([\d,]+)\s+Results/)?.[1])
+    const cards=new Map()
+    const first=()=>page.locator('.vehicle-card a[href*="/Inventory/Details/"]').first().getAttribute('href')
+    for(let i=0;i<12;i++){
+      for(const card of luxuryCards(await page.content()))cards.set(card.url,card)
+      const next=page.locator('[data-role="pager"] li:not(.disabled) > a[aria-label="Go to the next page"]').first()
+      if(!await next.count())break
+      const before=await first()
+      await page.waitForTimeout(800)
+      await next.click()
+      await page.waitForFunction(old=>{
+        const link=document.querySelector('.vehicle-card a[href*="/Inventory/Details/"]')
+        return link&&link.getAttribute('href')!==old
+      },before)
+    }
+    if(cards.size<total*.9)throw Error('Only '+cards.size+' of '+total+' cars loaded')
+    return [...cards.values()]
+  }finally{await browser.close()}
+}
+const affordable=r=>japanese.test(r.name)&&!redFlag.test(r.name)&&r.price>=3000&&r.price<20000&&r.miles>=1000&&r.miles<=150000
+// A car's page is read once. Later checks refresh its price and mileage from the search results.
+export async function readLuxury(previous=[],pages=luxuryPages,request=get,pause=wait){
+  const known=new Map(previous.map(r=>[r.url,r])),rows=[]
+  for(const card of (await pages()).filter(affordable)){
+    const old=known.get(card.url)
+    if(old){
+      rows.push({...old,price:card.price,miles:card.miles,carfax:card.carfax||old.carfax})
+      continue
+    }
+    await pause(700)
+    const row=parseLuxury(await request(card.url),card)
+    if(row)rows.push(row)
+  }
+  return rows
+}
 export const localFeeds={
   'Atlanta Car Cruiser':readCruiser,
-  'Nissan of Marietta':()=>readInventory(nissan,3),
-  '1st Choice Autos':async()=>parseCards(await get(choice)),
-  'VC Cars Gwinnett':async()=>parseCards(await get(vc),vc),
-  'Georgia Car Company':async()=>parseCards(await get(georgia),georgia),
-  'Gwinnett Luxury Motors':async()=>parseLuxury(await get(luxury)),
+  'Nissan of Marietta':()=>readInventory(nissan),
+  '1st Choice Autos':()=>readCards(choice),
+  'VC Cars Gwinnett':()=>readCards(vc),
+  'Georgia Car Company':()=>readCards(georgia),
+  'Gwinnett Luxury Motors':readLuxury,
   'Atlanta Best Used Cars':readBest
 }
+// Losing half the cars at once is more likely a bad answer than a sale. Believe it the second time.
+export const collapsed=(old,items)=>old?.items?.length>=10&&items.length<old.items.length/2&&!old.short
 export async function updateLocal(dealers,full=false){
   const keys=Object.keys(localFeeds).sort((a,b)=>(dealers[a]?.attempt||'').localeCompare(dealers[b]?.attempt||''))
   for(const key of keys.filter((key,i)=>full||i<2||!dealers[key]?.attempt)){
@@ -192,11 +272,16 @@ export async function updateLocal(dealers,full=false){
     try{
       const rows=await localFeeds[key](dealers[key]?.items)
       const items=[...new Map(rows.map(r=>[r.url,r])).values()]
+      if(collapsed(dealers[key],items)){
+        dealers[key]={...dealers[key],attempt,short:true,error:'Partial inventory'}
+        console.warn(key,'returned only',items.length,'listings. Keeping the previous check.')
+        continue
+      }
       dealers[key]={attempt,checked:attempt,items}
       console.log(key,items.length,'direct listings')
-    }catch{
+    }catch(error){
       dealers[key]={...dealers[key],attempt,error:'Inventory unavailable'}
-      console.warn(key,'could not read inventory')
+      console.warn(key,'could not read inventory.',error.message.split('\n')[0].slice(0,120))
     }
   }
 }
