@@ -207,7 +207,8 @@ server.listen(port,host,()=>{
   // Let an in-flight refresh finish writing the volume and release its lock.
   function stop(){
     clearInterval(timer)
-    server.close(()=>accounts.close())
+    // A message already on its way is remembered first, or it would go out again after the restart.
+    server.close(()=>messages.then(()=>accounts.close()))
     // Idle preconnected browser sockets can otherwise hold a redeploy open.
     setTimeout(()=>server.closeAllConnections(),5000).unref()
   }

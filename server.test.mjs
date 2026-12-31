@@ -320,9 +320,13 @@ test('discord hears about the connection once and about new owner ads right away
   const [,lead]=await messages(2)
   assert.match(lead.content,/Needs a check.*2017 Lexus IS 350 F Sport.*\$11,000/)
   assert.match(lead.embeds[0].description,/Title not confirmed/)
+  // Restarting while a message is on its way neither loses it nor sends it twice.
+  const other={...ad,url:ad.url.replace('7890','7891'),name:'2016 Lexus GS 350 F Sport'}
+  await call('/hooks/alerts',{authorization:'Bearer '+token},{listings:[other]})
   await app.restart()
+  await messages(3)
   const {cookie}=await github('owner')
   assert.equal(JSON.parse((await call('/status',{cookie})).body).discord!=='off',true)
   await new Promise(resolve=>setTimeout(resolve,600))
-  assert.equal((await messages(2)).length,2)
+  assert.equal((await messages(3)).length,3)
 })
