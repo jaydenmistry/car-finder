@@ -79,7 +79,7 @@ function renderSpecs(loading=false,miss=false){
  const extra=r.features?.length?'<div class="features">'+r.features.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':''
  const hint=r.localRef?'Local comparison':r.manual?'Your reference':'KBB private-party guide'
  const benchmark=r.localRef||r.guide
- const risks=isRisk(r),todo=usable&&openCheck(original)
+ const risks=isRisk(r),todo=usable&&nextCheck(original)
  const source=r.source||'MarketCheck'
  const sub=loading?'Loading more photos and specs…':miss?'Showing saved details. Check the original ad for updates.':
   r.photoCount>images.length?'See all '+r.photoCount+' photos on '+source+'.':''

@@ -55,6 +55,8 @@ const fmtCity=row=>esc(row.city?.replace(/\b[a-z]/g,c=>c.toUpperCase()))+' · '+
 const proofs={report:'CARFAX or AutoCheck',nmvtis:'NMVTIS report',paper:'Paper title'}
 const titleText=r=>r.checks?.clean&&!titleRisk(r)?'Title checked'+(proofs[r.checks.proof]?' · '+proofs[r.checks.proof]:''):r.titleWarnings?.length?r.titleWarnings.join(' · '):r.verified?'Title checked by you':
  r.owner?(r.claimedClean?'Seller claims clean · Verify title':'Verify title'):r.clean?(r.titleSource?'Clean title on '+r.titleSource:'Clean title reported'):r.titleStatus||'Title unconfirmed'
+// Repair receipts are a shared check, so an offline page has nowhere to record them.
+const nextCheck=r=>{const check=openCheck(r);return check==='repair'&&!live?null:check}
 const isRisk=r=>r.checks?.flagged||r.damage||r.accidents>0||r.group==='avoid'||r.titleWarnings?.length
 const active=r=>!r.inactive&&!r.sold
 function priceHint(r){
@@ -84,7 +86,7 @@ function card(r,i){
  const caution=isRisk(r)
  const match=rank(r)
  const condition=r.sold?'Sold':r.inactive?'Archived':r.checks?.flagged?'Review hold':minorRepair(r)?'Minor accident · −4 pts':caution?(r.damage||r.accidents>0?'Damage or accident reported':'Flagged listing'):titleText(r)
- const todo=openCheck(r),dependable=match.reliability
+ const todo=nextCheck(r),dependable=match.reliability
  return '<article data-card="'+i+'"><figure>'+fallback()+photoTag(r.photo,r.name)+
   '<span class="source">'+esc(r.source)+'</span></figure>'+pinButton(r,i)+
   '<div class="pad"><div class="identity"><h2><button class="open" data-open="'+i+'" aria-haspopup="dialog">'+esc(r.name)+'</button></h2>'+
@@ -112,7 +114,7 @@ function group(row,id,beforeFirstScan){
  if(id==='saved')return row.group!=='owners'&&saved.includes(row.url)
  if(id==='past')return !active(row)
  if(!active(row))return false
- if(id==='check')return !!openCheck(row)
+ if(id==='check')return !!nextCheck(row)
  if(row.group==='owners')return id==='owners'
  if(id==='best')return shortlist(row,{beforeFirstScan})
  if(id==='all')return true

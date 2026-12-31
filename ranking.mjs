@@ -12,19 +12,19 @@ export const needsReview=r=>!!r.checks?.flagged||!!(r.damage||r.accidents>0)&&!m
 // The same badge sits at different levels. Touring is a middle trim at Mazda and the top one at Honda.
 // Luxury makes start higher, since their base cars carry equipment other makes reserve for upper trims.
 const trims={
-  lexus:[[12,/Ultra Luxury|F[ -]?Sport|\bLuxury|Crafted/],[9,/Premium|Sport/],[7,/./]],
-  infiniti:[[12,/Red Sport|Sensory|Signature|Limited/],[11,/Sport/],[9,/Premium|Luxe|Essential|Technology|Touring/],[8,/Journey/],[5,/Pure/],[7,/./]],
-  acura:[[12,/Advance|A-?Spec|Type[- ][RS]/],[9,/Tech|Premium|Special Edition/],[7,/./]],
-  honda:[[12,/Touring|Type R/],[9,/EX-?L|\bSi\b/],[8,/Sport/],[6,/\bEX\b|\bSE\b|Special Edition/],[3,/\bLX\b/]],
-  toyota:[[12,/XSE|Limited|Touring|\bTRD\b/],[9,/XLE/],[6,/\bSE\b/],[3,/\bC?LE\b|\bL\b/]],
-  mazda:[[12,/Grand Touring|Signature|Reserve|Carbon/],[9,/Premium|Preferred|Club/],[7,/Touring|Select/],[4,/Sport|\bSV\b/]],
-  nissan:[[12,/Platinum|Nismo/],[10,/\bSL\b|\bSR\b|Touring/],[6,/\bSV\b/],[3,/\bS\b/]],
-  subaru:[[12,/Limited|Touring|\bSTI\b|\bGT\b/],[8,/Premium|Sport/],[3,/Base/]]
+  lexus:[[12,/Ultra Luxury|F[ -]?Sport|\bLuxury|Crafted/i],[9,/Premium|Sport/i],[7,/./i]],
+  infiniti:[[12,/Red Sport|Sensory|Signature|Limited/i],[11,/Sport/i],[9,/Premium|Luxe|Essential|Technology|Touring/i],[8,/Journey/i],[5,/Pure/i],[7,/./i]],
+  acura:[[12,/Advance|A-?Spec|Type[- ][RS]/i],[9,/Tech|Premium|Special Edition/i],[7,/./i]],
+  honda:[[12,/Touring|Type R/i],[9,/EX-?L|\bSi\b/i],[8,/Sport/i],[6,/\bEX\b|\bSE\b|Special Edition/i],[3,/\bLX\b/i]],
+  toyota:[[12,/XSE|Limited|Touring|\bTRD\b/i],[9,/XLE/i],[6,/\bSE\b/i],[3,/\bC?LE\b|\bL\b/i]],
+  mazda:[[12,/Grand Touring|Signature|Reserve|Carbon/i],[9,/Premium|Preferred|Club/i],[7,/Touring|Select/i],[4,/Sport|\bSV\b/i]],
+  nissan:[[12,/Platinum|Nismo/i],[10,/\bSL\b|\bSR\b|Touring/i],[6,/\bSV\b/i],[3,/\bS\b/i]],
+  subaru:[[12,/Limited|Touring|\bSTI\b|\bGT\b/i],[8,/Premium|Sport/i],[3,/Base/i]]
 }
-const otherTrims=[[12,/Limited|Touring|Platinum|Type S/],[9,/Premium|EX-?L|Technology|Luxury|Sport/],[6,/\bS[EV]\b|\bEX\b/],[3,/Base|\bL[XE]\b/]]
+const otherTrims=[[12,/Limited|Touring|Platinum|Type S/i],[9,/Premium|EX-?L|Technology|Luxury|Sport/i],[6,/\bS[EV]\b|\bEX\b/i],[3,/Base|\bL[XE]\b/i]]
 function trimPoints(r){
   const text=r.name+' '+(r.trim||''),brand=text.match(/\b(lexus|infiniti|acura|honda|toyota|mazda|nissan|subaru)/i)?.[1].toLowerCase()
-  return (trims[brand]||otherTrims).find(([,badge])=>new RegExp(badge.source,'i').test(text))?.[0]??5
+  return (trims[brand]||otherTrims).find(([,badge])=>badge.test(text))?.[0]??5
 }
 
 function power(r){
