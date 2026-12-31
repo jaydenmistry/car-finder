@@ -8,7 +8,7 @@ import { listingDetails } from './listing.mjs'
 import { createAuth, readJSON } from './auth.mjs'
 import { savedLists } from './saves.mjs'
 import { openAccounts, appOrigin } from './accounts.mjs'
-import { githubOAuth, nonce } from './github.mjs'
+import { digest, githubOAuth, nonce } from './github.mjs'
 import { createServer } from 'node:http'
 import { gzip } from 'node:zlib'
 import { readFile } from 'node:fs/promises'
@@ -39,7 +39,6 @@ await build()
 const accounts=openAccounts(process.env.CAR_FINDER_OWNER_ID?.trim())
 const auth=createAuth(origin,accounts,github)
 if(!accounts.owner)console.warn('Set CAR_FINDER_OWNER_ID to enable sign-in.')
-const home=await readFile('home.html','utf8')
 const assets=new Map()
 for(const [route,file,type] of [
   ['/webauthn.js','node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js','text/javascript'],
@@ -52,6 +51,11 @@ for(const [route,file,type] of [
   ['/regular.woff2','public/inter-tight-latin-wght-normal.woff2','font/woff2'],
   ['/italic.woff2','public/inter-tight-latin-wght-italic.woff2','font/woff2']
 ])assets.set(route,{data:await readFile(file),type})
+// A proxy or browser can hold a script for hours. A new address per release keeps scripts and pages in step.
+const release='?v='+digest(Buffer.concat([...assets.values()].map(asset=>asset.data))).slice(0,12)
+const stamped=html=>html.replace(/(src|href)="(\/[\w.]+\.(?:js|css))"/g,(_,name,path)=>name+'="'+path+release+'"')
+const home=stamped(await readFile('home.html','utf8'))
+const accountScripts=stamped('<script src="/webauthn.js"></script><script src="/auth.js"></script><script defer src="/account.js"></script>')
 const photos=new Map(JSON.parse(await readFile('review.json','utf8')).filter(r=>r.file).map(r=>['/'+r.file,r.file]))
 const initial=await readOr(files.tracking,{})
 lastAttempt=Date.parse(initial.updated)||0
@@ -110,7 +114,8 @@ const server=createServer(async (req,res)=>{
     const path=req.url.split('?')[0]
     if(req.method==='GET'&&assets.has(path)){
       const {data,type}=assets.get(path)
-      res.writeHead(200,{'Content-Type':type,'Cache-Control':'public, max-age=0, must-revalidate','X-Content-Type-Options':'nosniff'})
+      const cache=req.url===path+release?'public, max-age=31536000, immutable':'public, max-age=0, must-revalidate'
+      res.writeHead(200,{'Content-Type':type,'Cache-Control':cache,'X-Content-Type-Options':'nosniff'})
       return res.end(data)
     }
     if(path==='/hooks/alerts'&&req.method==='POST'){
@@ -186,7 +191,7 @@ const server=createServer(async (req,res)=>{
     if(dashboard){
       const profile=JSON.stringify(auth.profile(user)).replaceAll('<','\\u003c')
       const html=(await readFile(files.dashboard,'utf8'))
-        .replace('<script>','<script src="/webauthn.js"></script><script src="/auth.js"></script><script defer src="/account.js"></script><script nonce="'+scriptNonce+'">')
+        .replace('<script>',()=>accountScripts+'<script nonce="'+scriptNonce+'">')
         .replace('/*ACCOUNT*/null',()=>profile)
       return send(200,html,'text/html')
     }

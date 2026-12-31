@@ -287,10 +287,18 @@ test('saves follow the account, reject stale writes and keep members apart',asyn
   assert.deepEqual(JSON.parse((await call('/saves',{cookie:member.cookie})).body),{updated:0})
 })
 
-test('the hosted page is compressed and links its photos',async t=>{
+test('the hosted page is compressed, links its photos and names the release of each script',async t=>{
   const {app,call,github}=await fixture(t)
   const {cookie}=await github('owner')
   const page=await call('/dashboard',{cookie})
+  const scripts=html=>[...html.matchAll(/(?:src|href)="(\/[\w.]+\.(?:js|css)[^"]*)"/g)].map(m=>m[1])
+  const addresses=[...scripts((await call('/')).body),...scripts(page.body)]
+  assert.equal(addresses.length,7)
+  for(const address of addresses){
+    assert.match(address,/\?v=[\w-]{12}$/)
+    assert.match((await call(address)).headers['cache-control'],/immutable/)
+  }
+  assert.match((await call('/home.js?v=older')).headers['cache-control'],/must-revalidate/)
   assert.ok(!page.body.includes('data:image/jpeg;base64'))
   const photo=page.body.match(/"photo":"(\/photos\/[\w.]+)"/)[1]
   assert.match((await call(photo,{cookie})).headers['content-type'],/^image\/(?:jpeg|webp)$/)
