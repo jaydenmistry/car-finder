@@ -1,11 +1,11 @@
 import { updateLocal } from './inventory.mjs'
-import { center } from './location.mjs'
+import { center, unknownTowns } from './location.mjs'
 import { files, prepareData } from './paths.mjs'
 // Use the public Advanced Search in a fresh Chromium context. No Facebook
 // credentials or messages. The dashboard runs this command once per check.
 import { launch } from './browser.mjs'
 import { open, unlink, stat } from 'node:fs/promises'
-import { searches, updateDealers } from './dealers.mjs'
+import { updateDealers } from './dealers.mjs'
 import { advance, readOr, save } from './track.mjs'
 import { screen, sortMatches } from './rules.mjs'
 import { build } from './build.mjs'
@@ -100,6 +100,7 @@ async function marketplace(dealers){
 }
 
 async function refresh(){
+  const started=Date.now()
   let feed=await readOr(files.feed,{items:[],checked:null,scanned:0,searched:[],missing:[]})
   let dealers=await readOr(files.dealers,{})
   const old=await readOr(files.tracking,null)
@@ -114,8 +115,9 @@ async function refresh(){
   }
   const full=!old||process.argv.includes('--all')
   await updateLocal(dealers,full)
-  dealers=await updateDealers(dealers,full?searches.length:6)
+  dealers=await updateDealers(dealers,{pages:full?200:18,until:started+8*60000})
   await save(files.dealers,dealers)
+  if(unknownTowns.size)console.log('Towns missing from cities.json:',[...unknownTowns].join(', '))
   const state=advance(old,feed,dealers)
   state.error=error
   await save(files.tracking,state)

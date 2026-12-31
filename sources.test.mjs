@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {listingLink,applyChecks,shortlist} from './rules.mjs'
-import {dealerBatch} from './dealers.mjs'
+import {dealerBatch,updateDealers,searches} from './dealers.mjs'
+import {cityDistance} from './location.mjs'
 import {ownerBatch} from './marketcheck.mjs'
 import {parseAlerts,webhookAllowed} from './alerts.mjs'
 import {reportLinks,summarizeReport,hasReport} from './reports.mjs'
@@ -112,20 +113,42 @@ test('matching one-accident reports remain reviewable after duplicate VIN matchi
   }
 })
 
+const truecar=(id,slug='is',town='Duluth')=>({__typename:'ConsumerSummaryListing',pricing:{listPrice:14900},conditionHistory:{isCleanTitle:true},
+  vehicle:{vin:id,year:2017,condition:'USED',mileage:92000,make:{name:'Lexus',slug:'lexus'},model:{name:slug.toUpperCase(),slug},
+    details:{dealerCity:town,dealerState:'GA',listedAt:'2026-08-12'}}})
+const results=(rows,next)=>new Response(nextData({__APOLLO_STATE__:Object.fromEntries(rows.map((r,i)=>['row'+i,r]))})+(next?'page='+next:''))
 test('truecar pages follow available next links, deduplicate and surface rate limits',async()=>{
-  const listing=id=>({__typename:'ConsumerSummaryListing',pricing:{listPrice:14900},conditionHistory:{isCleanTitle:true},
-    vehicle:{vin:id,year:2017,condition:'USED',mileage:92000,make:{name:'Lexus',slug:'lexus'},model:{name:'IS',slug:'is'},
-      details:{dealerCity:'Duluth',dealerState:'GA',listedAt:'2026-08-12'}}})
   const offsets=[]
   const rows=await dealerBatch('lexus/is',async url=>{
     offsets.push(new URL(url).searchParams.get('page'))
-    const records={first:listing(vin)}
-    if(offsets.length===2)records.second=listing(second)
-    return new Response(nextData({__APOLLO_STATE__:records})+(offsets.length===1?'page=2':''))
-  },async()=>{})
-  assert.deepEqual(offsets,[null,'2'])
+    // The second page has no nearby cars and must not end the search.
+    const page=offsets.length
+    return results(page===2?[truecar(vin,'is','Savannah')]:page===3?[truecar(vin),truecar(second)]:[truecar(vin)],page<3&&page+1)
+  },none)
+  assert.deepEqual(offsets,[null,'2','3'])
   assert.deepEqual(rows.map(r=>r.vin),[vin,second])
-  await assert.rejects(dealerBatch('lexus/is',async()=>new Response('',{status:429})),{status:429})
+  await assert.rejects(dealerBatch('lexus/is',async()=>new Response('',{status:429}),none),{status:429})
+  assert.ok(cityDistance('Athens')<60)
+})
+test('a blocked truecar search continues later and retired searches give way to their model',async()=>{
+  const old=Object.fromEntries(searches.map(key=>[key,{attempt:'2026-12-31T05',checked:'2026-12-31T05',items:[]}]))
+  old['lexus/is:is-350']={attempt:'2026-12-31T09',items:[{url:'retired'}]}
+  const asked=[]
+  const load=async url=>{
+    const {pathname,searchParams}=new URL(url)
+    asked.push(pathname.split('/')[4]+' '+(searchParams.get('page')||1))
+    if(asked.length===2)return new Response('',{status:403})
+    return results([truecar(asked.length===1?vin:second)],asked.length===1&&2)
+  }
+  const blocked=await updateDealers(old,{pages:9,load,pause:none})
+  assert.deepEqual(asked,['is 1','is 2'])
+  assert.equal(blocked['lexus/is:is-350'],undefined)
+  assert.equal(blocked['lexus/is'].items.length,0)
+  assert.equal(blocked['lexus/is'].progress.page,2)
+  const done=await updateDealers(blocked,{pages:1,load,pause:none})
+  assert.deepEqual(asked,['is 1','is 2','is 2'])
+  assert.deepEqual(done['lexus/is'].items.map(r=>r.vin),[vin,second])
+  assert.equal(done['lexus/is'].progress,undefined)
 })
 
 test('owner searches reserve per page, stop at the cap and keep partial results',async()=>{

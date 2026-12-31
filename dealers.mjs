@@ -1,12 +1,13 @@
 import { searchMiles } from './rules.mjs'
 import { cityDistance } from './location.mjs'
 
-export const searches=['honda/accord:touring','lexus/is','lexus/gs','lexus/es','toyota/avalon','acura/tlx','toyota/camry:xse','mazda/mazda6','honda/accord:sport','lexus/is:is-350','honda/accord:ex-l','infiniti/q50','toyota/camry:xle','acura/ilx','lexus/ls','lexus/rc',
-  'acura/tl','acura/rlx','infiniti/g','toyota/camry','honda/accord','infiniti/m','infiniti/q70',
-  'subaru/legacy','mazda/mazda3','lexus/ct','lexus/hs','honda/civic:si','acura/tsx','acura/integra','nissan/maxima']
+export const searches=['lexus/is','lexus/gs','lexus/es','honda/accord','acura/tlx','toyota/camry','toyota/avalon','mazda/mazda6','infiniti/q50','subaru/wrx','acura/ilx','lexus/ls','lexus/rc',
+  'acura/tl','acura/rlx','infiniti/g','infiniti/m','infiniti/q70','subaru/legacy','mazda/mazda3',
+  'lexus/ct','lexus/hs','honda/civic:si','acura/tsx','acura/integra','nissan/maxima']
+// Newest first, so cars listed while the pages load do not hide older ones.
 export function searchURL(key,page=1){
   const [model,trim]=key.split(':')
-  return 'https://www.truecar.com/used-cars-for-sale/listings/'+model+'/price-below-20000/location-alpharetta-ga/?searchRadius=75'+(trim?'&trim='+trim:'')+(page>1?'&page='+page:'')
+  return 'https://www.truecar.com/used-cars-for-sale/listings/'+model+'/price-below-20000/location-alpharetta-ga/?searchRadius=75&mileageHigh=150000&sort[]=created_date_desc'+(trim?'&trim='+trim:'')+(page>1?'&page='+page:'')
 }
 
 // Parse the public listing cards already included in the search page.
@@ -55,38 +56,61 @@ export function parseDealerPage(text,key){
   return items
 }
 
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 // Read advertised next pages in order. Commit the batch only after all pages succeed.
-export async function dealerBatch(key,request=fetch,pause=ms=>new Promise(r=>setTimeout(r,ms))){
-  const offers=new Map()
-  for(let page=1;page<=3;page++){
-    if(page>1)await pause(900)
-    const res=await request(searchURL(key,page),{signal:AbortSignal.timeout(13000)})
-    if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{status:res.status})
-    const html=await res.text()
-    const size=offers.size
-    for(const row of parseDealerPage(html,key))offers.set(row.url,row)
-    if((page>1&&size===offers.size)||!html.includes('page='+(page+1)))break
+export async function dealerBatch(key,request=fetch,pause=wait,from){
+  const offers=new Map((from?.items||[]).map(r=>[r.url,r]))
+  let idle=0,page=from?.page||1
+  try{
+    for(;page<=15;page++){
+      const res=await request(searchURL(key,page),{signal:AbortSignal.timeout(13000)})
+      if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{status:res.status})
+      const html=await res.text()
+      const size=offers.size
+      for(const row of parseDealerPage(html,key))offers.set(row.url,row)
+      // Some pages hold only distant cars. Several in a row mean the results are repeating.
+      idle=size===offers.size?idle+1:0
+      if(idle>2||!html.includes('page='+(page+1)))break
+      await pause(3000)
+    }
+  }catch(error){
+    if(offers.size)error.progress={page,items:[...offers.values()]}
+    throw error
   }
   return [...offers.values()]
 }
 
-export async function updateDealers(old={},limit=6){
+// Start with the oldest checks and stop opening searches once the page budget is spent.
+// A blocked search keeps its finished pages and continues from there on the next run.
+export async function updateDealers(old={},{pages=18,until=Infinity,load=fetch,pause=wait}={}){
   const next=structuredClone(old)
-  const keys=searches.slice().sort((a,b)=>(old[a]?.attempt||'').localeCompare(old[b]?.attempt||''))
-  for(const key of keys.slice(0,limit)){
+  for(const key of Object.keys(next)){
+    if(!key.includes('/')||searches.includes(key))continue
+    // A retired trim search is covered by its model. Read that model next so its cars stay listed.
+    const model=key.split(':')[0]
+    if(next[model])next[model].attempt=''
+    delete next[key]
+  }
+  const due=key=>next[key]?.progress?'':next[key]?.attempt||''
+  const keys=searches.slice().sort((a,b)=>due(a).localeCompare(due(b)))
+  let used=0
+  const request=(...args)=>{used++;return load(...args)}
+  for(const key of keys){
+    if(used>=pages||Date.now()>until)break
+    if(used)await pause(3000)
     const attempt=new Date().toISOString()
-    let stop=false
+    const prior=next[key]?.progress
+    const from=Date.parse(attempt)-Date.parse(prior?.started)<12*3600000?prior:undefined
     try{
-      const items=await dealerBatch(key)
+      const items=await dealerBatch(key,request,pause,from)
       next[key]={attempt,checked:attempt,items}
       console.log(key,items.length,'matching dealer ads')
     }catch(e){
-      stop=[403,429].includes(e.status)
       console.warn(key,e.message)
-      next[key]={...old[key],attempt,error:e.message}
+      const progress=e.progress&&{...e.progress,started:from?.started||attempt}
+      next[key]={...next[key],attempt,error:e.message,progress}
+      if([403,429].includes(e.status))break
     }
-    if(stop)break
-    if(limit>1)await new Promise(r=>setTimeout(r,950))
   }
   return next
 }
