@@ -445,6 +445,7 @@ dd{font-weight:560;line-height:1.32}
 .todo svg{width:16px;height:16px}
 .nextStep{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding:12px 14px;border:1px solid #2f5a4f;background:var(--soft);border-radius:12px}
 .nextStep p{margin:0;font-size:14px;color:var(--ink)}
+#specs section h3 .low{color:var(--gold)}
 .issue{border-left:2px solid var(--gold);padding:2px 0 2px 13px;margin:12px 0}
 .issue p{margin:4px 0;font-size:14px}
 .issue p:first-child{color:var(--ink);font-weight:550}

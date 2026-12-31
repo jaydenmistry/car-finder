@@ -25,7 +25,7 @@ function rankPanel(row){
 function reliabilityPanel(row){
  const {points,label,known}=rank(row).reliability
  const recalls=row.vin&&!row.manual?anchor('https://www.nhtsa.gov/recalls?vin='+row.vin,'Check open recalls ↗','button'):''
- return '<section class="reliability"><h3>Reliability <span>'+points+' / 20</span></h3><p><strong>'+label+'</strong>'+
+ return '<section class="reliability"><h3>Reliability <span'+(points<10?' class="low"':'')+'>'+points+' / 20</span></h3><p><strong>'+label+'</strong>'+
    (known.length?'':'. No confirmed defect listed for this model and engine.')+'</p>'+
    known.map(d=>'<div class="issue"><p>'+esc(d.text)+'</p><p>'+esc(d.ask)+' '+anchor(d.source,'Source ↗')+'</p></div>').join('')+
    (recalls?'<div class="reportLinks">'+recalls+'</div>':'')+
