@@ -111,7 +111,7 @@ export function openAccounts(ownerID){
           const old=previous&&JSON.parse(previous.listing)
           if(!r.complete&&old?.complete)continue
           // A saved search repeats its ads, so later emails extend the price history.
-          const prices=old?.track?.prices||[]
+          const prices=old?.track?.prices||(old?.price?[{at,price:old.price}]:[])
           if(r.price&&prices.at(-1)?.price!==r.price)prices.push({at,price:r.price})
           const track={first:old?.track?.first||at,last:at,prices}
           run('INSERT OR REPLACE INTO alerts VALUES (?,?,?)',r.url,JSON.stringify({...r,track}),Date.now())
