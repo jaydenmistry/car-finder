@@ -11,7 +11,7 @@ import { openAccounts, appOrigin } from './accounts.mjs'
 import { digest, githubOAuth, nonce } from './github.mjs'
 import { createServer } from 'node:http'
 import { gzip } from 'node:zlib'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { build, snapshot } from './build.mjs'
@@ -52,7 +52,10 @@ for(const [route,file,type] of [
   ['/italic.woff2','public/inter-tight-latin-wght-italic.woff2','font/woff2']
 ])assets.set(route,{data:await readFile(file),type})
 // A proxy or browser can hold a script for hours. A new address per release keeps scripts and pages in step.
-const release='?v='+digest(Buffer.concat([...assets.values()].map(asset=>asset.data))).slice(0,12)
+// It covers the server code too, so the home page shows which version a host is running.
+const code=(await readdir('.')).filter(name=>name.endsWith('.mjs')&&!name.includes('test')).sort()
+const release='?v='+digest(Buffer.concat([...await Promise.all([...code,'home.html','template.html','public/listings.js','public/evidence.js','public/details.js','public/dashboard.css'].map(name=>readFile(name))),
+  ...[...assets.values()].map(asset=>asset.data)])).slice(0,12)
 const stamped=html=>html.replace(/(src|href)="(\/[\w.]+\.(?:js|css))"/g,(_,name,path)=>name+'="'+path+release+'"')
 const home=stamped(await readFile('home.html','utf8'))
 const accountScripts=stamped('<script src="/webauthn.js"></script><script src="/auth.js"></script><script defer src="/account.js"></script>')
