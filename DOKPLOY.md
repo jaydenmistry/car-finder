@@ -39,9 +39,19 @@ The GitHub ID and this passkey belong to the same owner account. The optional `C
 - **Members** share all listings, title checks, refresh controls and MarketCheck quota. Saves and manual ads belong to each account and follow it to every device. Saves already in a browser are added to the account at the next login. A copy stays in that browser after logout, so use separate browser profiles on a shared device.
 - **Log in with a code** when your passkey isn't with you. Open **Account → Code login**, scan the QR code with an authenticator app and enter the code it shows. The login window then offers **Use an authenticator code**, which asks for your account name and the current code. Five wrong codes in a row pause code login for 15 minutes. The pause doubles after every further five, up to a day. Passkeys and GitHub keep working during a pause. Turning code login off ends the other sessions it opened.
 - **Remove** a member to revoke their sessions, passkeys and codes immediately. Re-adding the person creates a new account. Removing a single passkey ends sessions created by it. Your device may retain its copy.
-- **Sessions** last seven days. Use **Account → Log out** to end the current session sooner. Changes to access, passkeys or codes require signing in within the last 15 minutes.
+- **Sessions** last seven days in a browser. The iPhone app stays logged in for 30 days after each use. Use **Account → Log out** to end the current session sooner. Changes to access, passkeys or codes require signing in within the last 15 minutes.
 - **Lost the owner passkey?** Log in with a code or the linked GitHub account and add a replacement. If you cannot use either, run `node setup.mjs --recover` in the container. Completing that enrollment replaces all owner passkeys, turns off the owner's code login and ends all prior owner sessions. Members keep their access.
-- **Back up** the existing `car-data` volume with the service stopped. It now contains `/data/auth.sqlite` with accounts, public credentials, authenticator keys, session hashes, shared reviews, saved cars, forwarded listings, sent alerts and usage counts. Keep it private, because an authenticator key can generate login codes. The price-history archive below intentionally excludes accounts.
+- **Back up** the existing `car-data` volume with the service stopped. It now contains `/data/auth.sqlite` with accounts, public credentials, authenticator keys, session hashes, shared reviews, saved cars, forwarded listings, sent alerts, the phones that receive them and usage counts. Keep it private, because an authenticator key can generate login codes. The price-history archive below intentionally excludes accounts.
+
+## iPhone app
+
+1. Open your Car Finder address in Safari, tap **Share** and choose **Add to Home Screen**. Leave **Open as Web App** on if your iPhone shows it.
+2. Open the new icon and log in. The app keeps its own login, separate from Safari. A passkey from your Apple account works in both.
+3. Tap **Turn on** when the app offers alerts, or use **Account → Alerts on this iPhone** later. A first alert confirms that it works.
+
+Alerts cover new matches, price drops of $100 or more and saved cars that disappear. Tapping one opens that car. They need iOS 16.4 or later and no setup on the server, which creates its own signing key on the first use. Apple delivers them, so keep outbound HTTPS to `web.push.apple.com` available. When more than three things happen at once, the phone gets one summary.
+
+An iPhone reads the icon, the launch picture and the status bar color only when you add the app. If an update changes one of them, remove the icon and add it again. Logging out removes the saved list and turns off alerts on that phone.
 
 ## Private search settings
 
@@ -75,7 +85,7 @@ Each car links back to the dashboard. Select the **Updated** time on the dashboa
 
 ## Optional email alerts
 
-Forwarding saves you the work of copying new ads from Craigslist or Autotrader emails. Your mail service sends just the chosen alerts to Car Finder. The app needs no mailbox password. You can skip forwarding entirely and use **Owners → Paste alert**.
+Forwarding saves you the work of copying new ads from Craigslist or Autotrader emails. Your mail service sends just the chosen alerts to Car Finder. The app needs no mailbox password. You can skip forwarding entirely and use **Owners → Paste alert**, which adds every car in a pasted list that has a price, mileage and city next to its link.
 
 1. Generate a private token with `openssl rand -hex 32`. Set `CAR_FINDER_ALERT_TOKEN` in Dokploy and redeploy. Leave it empty to disable the endpoint. Tokens shorter than 32 characters are rejected.
 2. Use an inbound email service that can send an authenticated HTTPS POST. The destination is `/hooks/alerts` on your Car Finder origin. Set `Authorization: Bearer <token>` and `Content-Type: application/json`. Keep the token out of URLs and source control.

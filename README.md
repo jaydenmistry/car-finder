@@ -18,6 +18,10 @@ The dashboard opens on **Best matches**. **Needs a check** sits next to it and h
 
 Open a car to see its trim, engine, horsepower, mileage, title and VIN. The [detail panel](public/details.js) slides in from the right on desktop and fills the screen on mobile. Use the arrow keys to move between listings, or enlarge a photo and step through the gallery. Closing the panel returns you to the same place in the results.
 
+### On an iPhone
+
+Add Car Finder to your Home Screen and it opens like an app. The launch screen shows a car in the dark, and its headlights come on while the list loads. A floating bar holds Discover, Saved, Owners and search. Pull a car or a window down to close it. The last list stays on the phone, so it opens without a signal. The app keeps you logged in for 30 days after each use and can send its own alerts. See the [installation steps](DOKPLOY.md#iphone-app).
+
 ## Why did this car rank higher?
 
 Open **Personal match → How this score works** for a breakdown out of 100. The [ranking engine](ranking.mjs) applies the same rules in the collector, hosted dashboard and portable snapshot. [Pairwise tests](ranking.test.mjs) capture tradeoffs between age, equipment, power, price and mileage.
@@ -68,7 +72,7 @@ The VIN identifies the vehicle. The listing URL identifies the offer. Keeping th
 | **Rank** | [Scoring rules](ranking.mjs) show the point contribution of mileage, model year, trim, performance and price. Known damage can disqualify a car even when its title is clean. |
 | **Inspect** | A [detail lookup](listing.mjs) checks the VIN on TrueCar or the listing ID and original URL on CarSearch.Pro before showing extra photos, specs, seller notes and history warnings. |
 | **Compare** | The [dashboard](template.html) lines up price, mileage, power and reliability for saved cars. Saves and manual entries are stored with the [account](accounts.mjs). |
-| **Notify** | An optional [Discord webhook](notify.mjs) hears about new matches, price drops of $100 or more and saved cars that disappear. A price drop has to beat the lowest ask seen so far, so an offer that drops out for a day does not look like a discount. |
+| **Notify** | An optional [Discord webhook](notify.mjs) hears about new matches, price drops of $100 or more and saved cars that disappear. A price drop has to beat the lowest ask seen so far, so an offer that drops out for a day does not look like a discount. The iPhone app can send the same news as its own [alerts](push.mjs). |
 
 ### Engineering decisions
 
@@ -77,6 +81,7 @@ The VIN identifies the vehicle. The listing URL identifies the offer. Keeping th
 - **Light pages.** The hosted dashboard links its photos and compresses its data, which cut a test page from 3.8 MB to about 220 KB. The portable snapshot still carries everything in one file.
 - **On-demand details.** The panel shows tracked data immediately. The server limits supplemental lookups to two at a time and caches up to 60 responses for 15 minutes. A late response cannot replace the car you are now viewing. If the source fails, the original listing and its price history remain available.
 - **Invite-only access.** [GitHub OAuth with PKCE](github.mjs) and [WebAuthn passkeys](auth.mjs) identify the same account. Permanent GitHub IDs protect invitations against username changes. The [account store](accounts.mjs) uses SQLite foreign keys to revoke sessions and passkeys when a member is removed. [Authenticator codes](codes.mjs) are an optional backup for a passkey. Each code works once, and every fifth wrong try in a row pauses code login for longer.
+- **One page for browser and app.** The [app layout](public/app.css) only applies when the page is opened from a Home Screen. The [launch pictures](artwork.mjs) and the first frame inside the app follow the same rules, and an [iPhone test](tests/app-browser.mjs) compares them pixel by pixel. Alerts are encrypted for each phone and checked against the published RFC 8291 example.
 - **Deployment checks.** Docker replacement tests preserved listing history, an active session and a working passkey. The [HTTP tests](server.test.mjs) exercise authentication, origin checks and coordinate privacy. [Browser tests](browser-test.mjs) cover filtering, saving and comparison at desktop and mobile widths. A [virtual authenticator](tests/auth-browser.mjs) exercises enrollment and sign-in across a server restart.
 
 ## Finding owner listings
@@ -87,7 +92,7 @@ The **Owners** queue holds leads until you check the title. **Verify title** rec
 | --- | --- |
 | Facebook Marketplace | Hourly [CarSearch.Pro](https://carsearch.pro/) index searches by make and price band. Seller type is unknown by default. |
 | PrivateAuto, Autotrader, Cars.com, CarGurus, eBay Motors | Two index searches rotate each hour. PrivateAuto results go to Owners. Other results go to Unreviewed unless flagged. Auction bids and detected title brands are excluded. |
-| Craigslist and Autotrader alerts | Optional [forwarding webhook](DOKPLOY.md#optional-email-alerts) for direct listing links. [Set up saved-search alerts](https://www.craigslist.org/about/help/account/features/alerts) and use **Owners → Paste alert** to extract supported direct links. Open tracking redirects separately. The app never connects to your mailbox. |
+| Craigslist and Autotrader alerts | Optional [forwarding webhook](DOKPLOY.md#optional-email-alerts) for direct listing links. [Set up saved-search alerts](https://www.craigslist.org/about/help/account/features/alerts) or use **Owners → Paste alert** to add a whole list at once. It reads any text with a price, mileage and city next to each link, including an answer from a chat assistant. Open tracking redirects separately. The app never connects to your mailbox. |
 | MarketCheck | Optional [private-party lookup](https://docs.marketcheck.com/docs/api/cars/inventory/private-party-search) loads up to three pages per search within a shared monthly limit. Results and checks disappear when you close the dialog. See [setup and privacy](DOKPLOY.md#optional-marketcheck-search). |
 | OfferUp, ClubLexus, MyG37, CarMax, Carvana, CARFAX | Direct listing links via **Add listing**, **Paste alert** or the webhook. Search links also include AutoTempest. |
 | Dealership websites | Public inventory pages from seven local dealerships. Unconfirmed titles wait for review. |
@@ -117,7 +122,8 @@ The bundled searches cover Japanese cars in one regional market. Set `CAR_FINDER
 | --- | --- |
 | `npm test` | Run the automated tests with local fixtures. |
 | `npm run build` | Generate a private offline HTML snapshot. Keep this file off public web servers because it embeds listings without login. |
-| `npm run test:browser` | Check the built snapshot and an isolated authenticated server in Chromium. |
+| `npm run test:browser` | Check the built snapshot, an isolated authenticated server and the iPhone app in Chromium. |
+| `npm run artwork` | Draw the app icon and launch pictures again after changing the logo or the home page photo. |
 | `npm run refresh` | Run a single collection cycle without the hourly scheduler. |
 
 For continuous operation, see the [Docker Compose and Dokploy guide](DOKPLOY.md) for persistent storage, HTTPS and access control.
