@@ -171,14 +171,15 @@ function openLinked(){
  openListing([row],0)
 }
 window.addEventListener('popstate',()=>{
+ const late=returning,linked=location.hash.startsWith('#car=')&&!history.state?.car
+ returning=false
  // Going back finishes a moment after a car closes. One opened in the meantime gets its own step.
- if(returning&&!location.hash){
-   returning=false
+ if(late&&!linked){
    if(drawer.open&&!transient)history.pushState({car:true},'',linkTo(detailRows[detailIndex]))
    return
  }
  // A tapped alert only changes the address of an app that is already open.
- if(drawer.open&&!transient&&!history.state?.car&&!location.hash.startsWith('#car='))closeListing()
+ if(drawer.open&&!transient&&!history.state?.car&&!linked)closeListing()
  else openLinked()
 })
 function closeListing(){
