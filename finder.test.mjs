@@ -19,13 +19,13 @@ test('direct links are normalized and unrelated domains are rejected',()=>{
     assert.equal(facebookLink(url),null)
 })
 test('reject missing data, out-of-range cars, suspicious titles and stale ads',()=>{
-  for(const change of [{lat:35.2},{lat:null},{lon:null},{city:'Rome, NY'},{price:20000},{price:1},
+  for(const change of [{lat:35.2},{lat:null},{lon:null},{city:'Rome, NY'},{price:22000},{price:1},
     {miles:150001},{miles:0},{miles:null},{seen:'2026-11-20'},{seen:'missing'},{name:'Ford Focus Sedan'},
     ...['$3000 DOWN','mechanic special','rebuilt','flood','no title','needs an engine'].map(s=>({name:item.name+' '+s}))]){
     assert.equal(screen({...item,...change},now),null,JSON.stringify(change))
   }
   assert.equal(screen(item,now).clean,false)
-  assert.equal(screen({...item,price:19999},now).body,'Sedan')
+  assert.equal(screen({...item,price:21999},now).body,'Sedan')
 })
 test('prioritize trim, budget and power with other attributes equal',()=>{
   const x=screen(item,now)

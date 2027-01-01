@@ -1,5 +1,6 @@
 import { searchMiles } from './rules.mjs'
 import { cityDistance } from './location.mjs'
+import { feeRoom, inBudget, maxPrice } from './cars.mjs'
 
 export const searches=['lexus/is','lexus/gs','lexus/es','honda/accord','acura/tlx','toyota/camry','toyota/avalon','mazda/mazda6','infiniti/q50','subaru/wrx','acura/ilx','lexus/ls','lexus/rc',
   'acura/tl','acura/rlx','infiniti/g','infiniti/m','infiniti/q70','subaru/legacy','mazda/mazda3',
@@ -7,7 +8,7 @@ export const searches=['lexus/is','lexus/gs','lexus/es','honda/accord','acura/tl
 // Newest first, so cars listed while the pages load do not hide older ones.
 export function searchURL(key,page=1){
   const [model,trim]=key.split(':')
-  return 'https://www.truecar.com/used-cars-for-sale/listings/'+model+'/price-below-20000/location-alpharetta-ga/?searchRadius=75&mileageHigh=150000&sort[]=created_date_desc'+(trim?'&trim='+trim:'')+(page>1?'&page='+page:'')
+  return 'https://www.truecar.com/used-cars-for-sale/listings/'+model+'/price-below-'+(maxPrice+feeRoom)+'/location-alpharetta-ga/?searchRadius=75&mileageHigh=150000&sort[]=created_date_desc'+(trim?'&trim='+trim:'')+(page>1?'&page='+page:'')
 }
 
 // Parse the public listing cards already included in the search page.
@@ -25,7 +26,7 @@ export function parseDealerPage(text,key){
     const distance=cityDistance(d.dealerCity)
     if(distance===null || !/^[A-HJ-NPR-Z0-9]{17}$/.test(v.vin||''))continue
     const miles=v.mileage,price=Math.round(r.pricing?.listPrice),mpg=v.mpg?.combined
-    if(!(price>=3000 && price<20000 && miles>=1000 && miles<=150000 && distance<=searchMiles) || (mpg && mpg<=15))continue
+    if(!(inBudget({price,allIn:true}) && miles>=1000 && miles<=150000 && distance<=searchMiles) || (mpg && mpg<=15))continue
     const date=d.listedAt?.slice(0,10)
     if(!date || !Number.isFinite(Date.parse(date)))continue
     const gallery=Object.values(r).find(x=>x?.__typename==='ListingImageConnection')
@@ -40,7 +41,8 @@ export function parseDealerPage(text,key){
     const accidents=h.accidentCount??null
     const ratingText={GREAT:'Great',HIGH:'High',EXCELLENT:'Excellent',FAIR:'Fair'}[rating]
     const note=[dealer,accidents===null?'Accident history unknown':accidents===0?'No accidents reported here':accidents+' accident reports',h.ownerCount?h.ownerCount+' owner'+(h.ownerCount>1?'s':''):'',d.engine, ...v.keyFeatures?.slice(0,3)||[]].filter(x=>x && x!=='Unknown').join(' · ')
-    items.push({source:'TrueCar',group:'dealer',name,price,miles,mpg,engine:d.engine,clean:true,accidents,
+    // Most sellers here promise no fees on top. The others may already have them in the price.
+    items.push({source:'TrueCar',group:'dealer',name,price,allIn:true,fees:r.noExtraDealerFees===true?0:undefined,miles,mpg,engine:d.engine,clean:true,accidents,
       body:v.bodyStyle==='SEDAN'?'Sedan':'Other',vin:v.vin,seen:date,
       url:'https://www.truecar.com/used-cars-for-sale/listing/'+v.vin+'/',
       city:d.dealerCity,distance:Math.round(distance*10)/10,
@@ -57,6 +59,8 @@ export function parseDealerPage(text,key){
 }
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+// A new limit starts a new baseline, so cars that were already for sale do not count as arrivals.
+const scope='all pages to $'+maxPrice
 // Read advertised next pages in order. Commit the batch only after all pages succeed.
 export async function dealerBatch(key,request=fetch,pause=wait,from,allowed=()=>true){
   const offers=new Map((from?.items||[]).map(r=>[r.url,r]))
@@ -99,13 +103,13 @@ export async function updateDealers(old={},{pages=8,until=Infinity,load=fetch,pa
     if(used)await pause(3000)
     const attempt=new Date().toISOString()
     const prior=next[key]?.progress
-    const from=Date.parse(attempt)-Date.parse(prior?.started)<12*3600000?prior:undefined
+    const from=prior?.scope===scope&&Date.parse(attempt)-Date.parse(prior.started)<12*3600000?prior:undefined
     try{
       const items=await dealerBatch(key,request,pause,from,allowed)
-      next[key]={attempt,checked:attempt,scope:'all pages',items}
+      next[key]={attempt,checked:attempt,scope,items}
       console.log(key,items.length,'matching dealer ads')
     }catch(e){
-      const progress=e.progress&&{...e.progress,started:from?.started||attempt}
+      const progress=e.progress&&{...e.progress,scope,started:from?.started||attempt}
       console.warn(key,e.message,progress?'on page '+progress.page:'')
       next[key]={...next[key],attempt,error:e.paused?undefined:e.message,progress}
       if([403,429].includes(e.status))break

@@ -1,4 +1,5 @@
 import { center, cityDistance } from './location.mjs'
+import { inBudget, maxPrice, minPrice } from './cars.mjs'
 import { facebookLink, japanese, milesFrom, redFlag, searchMiles } from './rules.mjs'
 
 // Query a coarse area, then apply the configured radius locally.
@@ -25,7 +26,7 @@ export function parseOwners(payload,key){
     const name=[b.year,b.make,b.model,b.trim].filter(Boolean).join(' ')
     const miles=Number(ad.miles),price=Number(ad.price)
     if(!japanese.test(String(b.make))||redFlag.test(name+' '+(ad.heading||''))||
-       !(miles>=1000&&miles<=150000&&price>=3000&&price<20000))continue
+       !(miles>=1000&&miles<=150000&&inBudget({price})))continue
     const lat=Number(d.latitude??d.lat),lon=Number(d.longitude??d.lng)
     const distance=lat&&lon?milesFrom(lat,lon,center):cityDistance(d.city)
     if(distance===null||!Number.isFinite(distance)||distance>searchMiles)continue
@@ -51,7 +52,7 @@ export function parseOwners(payload,key){
 // MarketCheck results live only for this request. Never log the API URL.
 async function ownerPage(key,start,request){
   const url=new URL('https://api.marketcheck.com/v2/search/car/fsbo/active')
-  url.search=new URLSearchParams({api_key:key,make:makes,price_range:'3000-19999',
+  url.search=new URLSearchParams({api_key:key,make:makes,price_range:minPrice+'-'+(maxPrice-1),
     miles_range:'1000-150000',rows:'50',start:String(start),...searchArea(center)})
   const response=await request(url,{signal:AbortSignal.timeout(18000),redirect:'error',headers:{Accept:'application/json'}})
   if(!response.ok)throw Error('Source unavailable')

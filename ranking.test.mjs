@@ -29,7 +29,19 @@ test('lexus premium affects affordability only, never eligibility or dollar savi
   assert.equal(result.savings,1000)
   assert.equal(result.value,rank({...car,name:'Acura TLX'}).value)
   assert.equal(points(car,'Affordability'),points({...offer,price:15000},'Affordability'))
-  assert.equal(shortlist({...car,price:20000}),false)
+  assert.equal(shortlist({...car,price:22000}),false)
+})
+test('the limit is before dealer fees, and a car at $20,000 or more has to score higher',()=>{
+  const tlx={...offer,name:'2021 Acura TLX A-Spec',hp:272,miles:125653,rating:'FAIR'}
+  assert.ok(priority(tlx)>=60&&priority({...tlx,price:21500})<68)
+  assert.equal(shortlist({...tlx,price:19900}),true)
+  assert.equal(shortlist({...tlx,price:21500}),false)
+  const fresher={...tlx,miles:60000}
+  assert.equal(shortlist({...fresher,price:21500}),true)
+  // A site that puts the fees in its price can show the same car a little higher.
+  assert.equal(shortlist({...fresher,price:22988}),false)
+  assert.equal(shortlist({...fresher,price:22988,allIn:true}),true)
+  assert.equal(shortlist({...fresher,price:24000,allIn:true}),false)
 })
 test('one documented minor repair costs exactly four points and keeps the car eligible',()=>{
   const accident={...offer,accidents:1}

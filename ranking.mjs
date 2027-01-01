@@ -1,4 +1,4 @@
-import {modelYear,reliability,factoryPower,liters,isHybrid} from './cars.mjs'
+import {modelYear,reliability,factoryPower,liters,isHybrid,inBudget} from './cars.mjs'
 
 // Pure functions shared by the collector, the authenticated UI and portable builds.
 const clamp=(n,max)=>Math.max(0,Math.min(max,n))
@@ -97,7 +97,7 @@ export function compareAsks(rows,now=Date.now()){
   for(const p of profiles){
     const r=p.row,age=now-Date.parse(r.track?.last)
     if(!p.key||!p.year||!p.id.startsWith('vin:')||r.sold||r.modified||r.group==='avoid'||titleRisk(r)||needsReview(r)||
-       !(age>=0&&age<=90*86400000)||!(r.price>=3000&&r.price<20000))continue
+       !(age>=0&&age<=90*86400000)||!inBudget(r))continue
     if(!pools.has(p.key))pools.set(p.key,new Map())
     const pool=pools.get(p.key),prior=pool.get(p.id)?.row
     if(!prior||prior.track.last<r.track.last||prior.track.last===r.track.last&&prior.price>r.price)pool.set(p.id,p)
@@ -182,10 +182,11 @@ export function sortMatches(rows){
 export function shortlist(row,{beforeFirstScan=false}={}){
   if(!row.track&&!row.verified&&!row.checks?.clean&&!(beforeFirstScan&&row.snapshot&&row.group==='picks'))return false
   if(!row.clean||row.sold||row.inactive||row.group==='avoid'||titleRisk(row)||needsReview(row)||
-    row.price>=20000||row.miles>150000||row.distance>60||row.rating==='HIGH'||row.modified||
+    !inBudget(row)||row.miles>150000||row.distance>60||row.rating==='HIGH'||row.modified||
     (row.mpg&&parseInt(row.mpg)<=15)||row.owner&&!row.verified)return false
+  // Lower prices are preferred, so a car at $20,000 or more has to score higher to join the list.
   // Under about 170 hp is too slow at any price. A serious known defect needs complete service records first.
-  return priority(row)>=60&&power(row)>=2&&(power(row)>=9||trimPoints(row)>=9)&&reliability(row).points>=7
+  return priority(row)>=(row.price>=20000?68:60)&&power(row)>=2&&(power(row)>=9||trimPoints(row)>=9)&&reliability(row).points>=7
 }
 // One confirmation away from Best matches: a clean title, or receipts for a single minor accident.
 export function openCheck(row){

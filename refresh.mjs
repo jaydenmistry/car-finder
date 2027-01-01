@@ -1,4 +1,5 @@
 import { updateLocal } from './inventory.mjs'
+import { maxPrice, minPrice } from './cars.mjs'
 import { center, unknownTowns } from './location.mjs'
 import { files, prepareData } from './paths.mjs'
 // Use the public Advanced Search in a fresh Chromium context. No Facebook
@@ -17,7 +18,7 @@ const channels=[
   ['CarGurus','cargurus,cgu'],['eBay Motors','ebay']
 ]
 
-async function search(page,source,make='',min=3000,max=19999){
+async function search(page,source,make='',min=minPrice,max=maxPrice-1){
   const rows=await page.evaluate(async ({make,source,min,max})=>{
     const set=(field,value)=>{
       const control=document.getElementById('search'+field)
@@ -73,14 +74,14 @@ async function marketplace(dealers){
       searched.push(make)
     }
     // Include unclassified makes and offers crowded out by the broad statewide query.
-    for(const [min,max] of [[3000,9999],[10000,14999],[15000,19999]]){
+    for(const [min,max] of [[minPrice,9999],[10000,14999],[15000,19999],[20000,maxPrice-1]]){
       const more=await search(page,'facebook','',min,max)
       rows.push(...more)
     }
     const items=matches(rows)
     if(!items.length || !searched.includes('Lexus') || !searched.includes('Subaru'))
       throw Error('Marketplace results incomplete')
-    const feed={checked:new Date().toISOString(),scanned:new Set(rows.map(r=>r.url)).size,searched,missing,items}
+    const feed={scope:'to $'+maxPrice,checked:new Date().toISOString(),scanned:new Set(rows.map(r=>r.url)).size,searched,missing,items}
     const byAge=channels.slice().sort(([a],[b])=>(dealers[a]?.attempt||'').localeCompare(dealers[b]?.attempt||''))
     const limit=!process.argv.includes('--all') && channels.some(([name])=>dealers[name])?2:channels.length
     for(const [name,source] of byAge.slice(0,limit)){
@@ -89,7 +90,7 @@ async function marketplace(dealers){
         const hits=await search(page,source)
         if(!hits.length && (source!=='pa'||dealers[name]?.items?.length))throw Error('Empty index response')
         const listings=matches(hits).filter(x=>x.source===name)
-        dealers[name]={attempt,checked:new Date().toISOString(),items:listings}
+        dealers[name]={scope:feed.scope,attempt,checked:new Date().toISOString(),items:listings}
         console.log(name,listings.length,'local index matches')
       }catch(error){
         console.warn(name,error.message.slice(0,150))

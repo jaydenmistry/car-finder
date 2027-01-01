@@ -1,5 +1,9 @@
 // What is known about a model line before looking at the individual car.
 // Shared by the collector, the authenticated UI and portable builds.
+
+// The limit is for the price before tax and dealer fees. Some sites quote a price with the fees in it, so those get extra room.
+export const minPrice=3000,maxPrice=22000,feeRoom=2000
+export const inBudget=r=>r.price>=minPrice&&r.price<maxPrice+(r.allIn?feeRoom:0)
 export const modelYear=r=>Number(r.name.match(/\b(?:19|20)\d{2}\b/)?.[0])||0
 const make=r=>r.name.match(/\b(lexus|infiniti|nissan|acura|toyota|honda|mazda|subaru|scion|mitsubishi|suzuki|isuzu|datsun)/i)?.[1].toLowerCase()||''
 const engineText=r=>r.engine||r.modelEngine||''

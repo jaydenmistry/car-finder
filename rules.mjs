@@ -1,3 +1,4 @@
+import {inBudget} from './cars.mjs'
 export const searchMiles=60
 // Great-circle distance in miles. The fallback is a public city center.
 export function milesFrom(lat, lon, [latitude,longitude]=[34.00286,-84.1441]) {
@@ -81,7 +82,7 @@ export function screen(item,now=Date.now(),center){
   if(!url || !japanese.test(item.name) || redFlag.test(item.name) ||
      /\b(?:GSX-?R?\d*|Hayabusa|CBR\d*|Gold Wing|motorcycle|motorbike|ATV|Dirt Bike)\b/i.test(item.name) ||
      !Number.isFinite(age) || age>30 || age< -1 ||
-     !(item.price>=3000 && item.price<20000 && item.miles>=1000 && item.miles<=150000) ||
+     !(inBudget({price:item.price}) && item.miles>=1000 && item.miles<=150000) ||
      !Number.isFinite(item.lat) || !Number.isFinite(item.lon) ||
      !item.city || !/[, ]GA$/i.test(item.city)) return null
   const distance=milesFrom(item.lat,item.lon,center)

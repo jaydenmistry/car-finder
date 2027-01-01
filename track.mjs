@@ -17,7 +17,7 @@ export function advance(old,feed,dealers,now=new Date().toISOString()){
   // Each source starts with its own baseline. Cars found by its first check, or by a wider
   // search later on, were already for sale and are not new arrivals.
   const sources={...state.sources}
-  const groups=[['Facebook',feed],...Object.entries(dealers).map(([key,group])=>[group.scope?key+' '+group.scope:key,group])]
+  const groups=[['Facebook',feed],...Object.entries(dealers)].map(([key,group])=>[group.scope?key+' '+group.scope:key,group])
   for(const [key,{items,checked}] of groups){
     for(const row of items||[])if(!entries.has(row.url)||entries.get(row.url).checked<checked)
       entries.set(row.url,{row,checked,baseline:!sources[key]})

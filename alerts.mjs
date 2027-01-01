@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import {cityDistance} from './location.mjs'
 import {listingLink,japanese,redFlag,searchMiles} from './rules.mjs'
 import {fillSpecs} from './specs.mjs'
+import {inBudget} from './cars.mjs'
 
 const towns=Object.keys(JSON.parse(readFileSync(new URL('./cities.json',import.meta.url))))
   .filter(t=>/^[a-z .'-]+$/i.test(t)).sort((a,b)=>b.length-a.length)
@@ -25,7 +26,7 @@ function lead(fields,now){
   const name=typeof fields.name==='string'?fields.name.trim():''
   if(redFlag.test(name))return
   const price=numeric(fields.price),miles=numeric(fields.miles)
-  if(price!==undefined&&(price<3000||price>=20000)||miles!==undefined&&(miles<1000||miles>150000))return
+  if(price!==undefined&&!inBudget({price})||miles!==undefined&&(miles<1000||miles>150000))return
   if(price)result.price=price
   if(miles)result.miles=miles
   const city=typeof fields.city==='string'?fields.city.trim().toLowerCase().replace(/,? ga$/,''):''

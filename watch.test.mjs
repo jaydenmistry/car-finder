@@ -69,7 +69,8 @@ test('dealer filter checks reported title, price, distance, mileage and mpg',()=
  assert.equal(parse({mileage:151000}).length,0)
  assert.equal(parse({mpg:{combined:14}}).length,0)
  assert.equal(parse({details:{dealerCity:'Augusta',dealerState:'GA'}}).length,0)
- assert.equal(parse({},true,20000).length,0)
+ assert.equal(parse({},true,23999).length,1)
+ assert.equal(parse({},true,24000).length,0)
  assert.throws(()=>parseDealerPage('no data','lexus/is'))
 })
 test('seller damage disclosures override a zero accident count',()=>{
@@ -203,6 +204,11 @@ test('new arrivals use the listing date and never count a wider search as news',
  assert.deepEqual(fresh(state),['b'])
  state=check(state,3,{One:at(3,['a','b','old stock'],{scope:'all pages'}),Two:at(3,['c','d'])})
  assert.deepEqual(fresh(state),['b','d'])
+ // Raising the price limit widens the Facebook search the same way.
+ const wide=(state,n,urls,scope)=>advance(state,{checked:day(n),items:at(n,urls).items,scope},{},day(n))
+ const raised=wide(wide(null,1,['cheap']),2,['cheap','already for sale'],'to $22000')
+ assert.deepEqual(fresh(raised),[])
+ assert.deepEqual(fresh(wide(raised,3,['cheap','already for sale','arrived'],'to $22000')),['arrived'])
  const listed=(url,seen,vin)=>({...sample,url,seen,vin})
  const dated=check(null,20,{One:{checked:day(20),items:[listed('recent','2026-12-18'),listed('stale','2026-11-30')]}})
  assert.deepEqual(fresh(dated),['recent'])
