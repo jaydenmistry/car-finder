@@ -1,6 +1,6 @@
 @font-face{font-family:Inter Tight;src:url(/regular.woff2) format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:Inter Tight;src:url(/italic.woff2) format('woff2');font-weight:100 900;font-style:italic;font-display:swap}
-:root{color-scheme:dark;--mint:#92f9d3;--bg:#070b0f;--line:#ffffff29;--wrap:min(87%,1560px)}
+:root{color-scheme:dark;--mint:#92f9d3;--bg:#070b0f;--line:#ffffff29;--wrap:min(87%,1560px,100% - 2*env(safe-area-inset-left))}
 *{box-sizing:border-box}
 body,h1,h2,p{margin:0}
 body{font:16px/1.5 'Inter Tight',Arial,sans-serif;color:#f7fafb;background:var(--bg);min-height:100svh;display:flex;flex-direction:column}
@@ -57,9 +57,9 @@ label+label{margin-top:10px}
 #error{font-size:14px;color:#ffc49c;margin-top:18px}
 #error:empty,[hidden]{display:none!important}
 @media(min-aspect-ratio:2/1){.scene{min-height:560px}main{padding:32px 0 90px}}
-@media(max-width:1050px){:root{--wrap:89%}.scene{min-height:540px}.photo{background-position:center,center,right center;mask-image:linear-gradient(to bottom,transparent 6%,#000 24%,#000 76%,transparent 96%)}section+section{padding-left:2.5vw}section{gap:12px}.intro p{max-width:35vw}section p{font-size:13px}}
+@media(max-width:1050px){:root{--wrap:min(89%,100% - 2*env(safe-area-inset-left))}.scene{min-height:540px}.photo{background-position:center,center,right center;mask-image:linear-gradient(to bottom,transparent 6%,#000 24%,#000 76%,transparent 96%)}section+section{padding-left:2.5vw}section{gap:12px}.intro p{max-width:35vw}section p{font-size:13px}}
 @media(max-width:800px),(max-aspect-ratio:10/11){
-  :root{--wrap:88%}
+  :root{--wrap:min(88%,100% - 2*env(safe-area-inset-left))}
   header{padding:22px 0}.wordmark{font-size:21px;gap:8px}.wordmark img{width:36px}nav{gap:21px}.small{padding:10px 15px;font-size:14px;gap:10px}.source{display:none}
   .scene{display:block;min-height:0;flex:1;overflow:hidden;padding-bottom:clamp(245px,65vw,580px)}
   .photo{inset:auto 0 0;transform:none;height:clamp(290px,80vw,710px);background:linear-gradient(to bottom,var(--bg) 0%,transparent 35%,transparent 77%,var(--bg)),url(/lexus.webp) 94% center / 156% auto no-repeat;mask-image:linear-gradient(to bottom,transparent,#000 31%,#000 78%,transparent)}

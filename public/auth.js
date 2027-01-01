@@ -1,8 +1,9 @@
 'use strict'
+// The installed app asks to stay signed in for longer than a browser tab.
 async function authRequest(action,body={}){
   const res=await fetch('/auth/'+action,{
     method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'auth'},
-    body:JSON.stringify(body),cache:'no-store'
+    body:JSON.stringify({...body,app:installed}),cache:'no-store'
   })
   const result=await res.json()
   if(res.status===401)location.replace('/?login=required')

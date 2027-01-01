@@ -1,0 +1,82 @@
+/* Used only when Car Finder is opened from a Home Screen. A browser tab keeps the normal page. */
+.app{background:#070b0f;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+.app body{padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+.app :is(a,button,summary,label,select){touch-action:manipulation;-webkit-touch-callout:none}
+.app :is(header,nav,button,.views,.badge,.source){-webkit-user-select:none;user-select:none}
+.app :is(button,.button):active:not(:disabled){scale:.96;transition:scale .08s}
+.app :is(#add,#account,#sync,#about,.pin,#close,.drawerBar button)::before{content:'';position:absolute;inset:-7px}
+.app :is(#add,#account,#sync,#about,#close,.drawerBar button){position:relative}
+.app :is(.drawerBar,#modal>.row) :focus-visible,.app .open:focus-visible{outline:none}
+.app:not(.opened) .brand img{visibility:hidden}
+.ghost,.shade{pointer-events:none;z-index:60}
+.shade{position:fixed;inset:0;background:#02070cb8}
+dialog.ghost{position:fixed;animation:none!important}
+#pull{position:absolute;inset:-62px 0 auto;display:grid;place-items:center;height:44px;color:var(--mint)}
+#pull.busy{position:fixed;inset:10px 0 auto;z-index:13}
+#pull.busy svg{box-sizing:content-box;padding:10px;border-radius:50%;background:#141d26;box-shadow:0 6px 24px #0009;animation:spin 1s infinite linear}
+#nudge{display:flex;align-items:center;gap:14px;margin-top:16px;padding:14px 16px;border:1px solid #2c4b45;border-radius:16px;background:linear-gradient(100deg,#12241f,#10161c)}
+#nudge p{flex:1;font-size:13.5px;color:#bcc8d3;line-height:1.4}
+#nudge strong{display:block;color:var(--ink);font-size:15px}
+#nudge div{display:grid;gap:7px}
+#nudge button{min-height:38px;padding:7px 14px;font-size:13.5px}
+#nudge button:not(.primary){background:none;border:0;color:var(--muted);min-height:28px;padding:3px}
+#alerts .actions{margin:12px 0 4px}
+
+@media(max-width:700px){
+ .app header{border:0;background:linear-gradient(#000,#070b0f)}
+ .app .top{padding:8px 0 14px}
+ .app :is(#add,#account){width:38px;min-height:38px}
+ .app .hero{background:linear-gradient(95deg,#0a1118,#0b131c 40%,#070b0f 90%)}
+ .app .views{position:sticky;top:0;z-index:12;margin-inline:-4.5vw;padding-inline:4.5vw;background:#070b0fe0;-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%)}
+ .app #queues{right:4.5vw}
+ .app #queues button{min-height:46px}
+ .app footer{padding-bottom:calc(112px + env(safe-area-inset-bottom)*.5)}
+ .app #toast{bottom:calc(92px + env(safe-area-inset-bottom)*.5)}
+
+ .app body:not(.home)::after{content:'';position:fixed;z-index:15;inset:auto 0 0;height:calc(108px + env(safe-area-inset-bottom)*.5);background:linear-gradient(#070b0f00,#070b0fd9 62%,#070b0f);pointer-events:none}
+ /* A floating bar stays usable even where iOS leaves a strip at the bottom unpainted. */
+ .app :is(#mainNav,#find){position:fixed;z-index:20;bottom:max(14px,calc(env(safe-area-inset-bottom) - 10px));height:62px;border:1px solid #ffffff1c;background:#111920ed;-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);box-shadow:0 10px 36px #000a,inset 0 1px #ffffff12;transition:transform .36s cubic-bezier(.32,.72,0,1),scale .08s}
+ .app #mainNav{left:16px;right:88px;width:auto;margin:0;padding:5px;gap:0;border-radius:31px}
+ .app #mainNav::before{content:'';position:absolute;inset:5px auto 5px 5px;width:calc((100% - 10px)/3);border-radius:26px;background:#92f9d31f;transform:translateX(calc(var(--at,0)*100%));transition:transform .38s cubic-bezier(.32,.72,0,1)}
+ .app #mainNav:has([data-nav=saved][aria-pressed=true]){--at:1}
+ .app #mainNav:has([data-nav=owners][aria-pressed=true]){--at:2}
+ .app #mainNav button{flex:1;position:relative;height:50px;flex-direction:column;gap:3px;border-radius:26px;font-size:10.5px;font-weight:600;letter-spacing:.005em}
+ .app #mainNav button::after{display:none}
+ .app #mainNav svg{width:22px;height:22px}
+ .app #savedCount{position:absolute;top:3px;left:calc(50% + 7px);min-width:17px;padding:0 4px;border-radius:9px;background:var(--mint);color:#05231e;font-size:10.5px;font-weight:700;line-height:17px}
+ .app #find{display:grid;place-items:center;right:16px;width:62px;min-height:62px;padding:0;border-radius:50%}
+ .app #find svg{width:23px;height:23px}
+ .app body:has(#term:focus) :is(#mainNav,#find){transform:translateY(160%)}
+
+ .app :is(#modal,#vehicle){width:100%;max-width:none;margin:auto 0 0;border:0;border-top:1px solid #ffffff1f;border-radius:24px 24px 0 0;box-shadow:0 -20px 80px #000a;overscroll-behavior:contain}
+ .app :is(#modal,#vehicle)[open]:not(.ghost){animation:rise .42s cubic-bezier(.32,.72,0,1)}
+ .app dialog::backdrop{background:#02070cb8;-webkit-backdrop-filter:none;backdrop-filter:none;animation:dim .3s;opacity:calc(1 - var(--pull,0))}
+ .app #modal{max-height:calc(100dvh - 12px);padding:0 20px calc(24px + env(safe-area-inset-bottom))}
+ .app #modal>.row{position:sticky;top:0;z-index:2;margin:0 -20px 4px;padding:24px 20px 12px;background:linear-gradient(var(--panel) 82%,#10161c00)}
+ .app :is(#modal>.row,.drawerBar)::before{content:'';position:absolute;top:8px;left:50%;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:#ffffff3d}
+ .app #vehicle{height:calc(100dvh - 8px);max-height:none}
+ .app .drawerBar{position:relative;padding-top:21px;border:0}
+ .app #back{display:none}
+ .app #position{margin:0 auto 0 2px;order:-1}
+ .app #detailActions{padding-bottom:max(14px,calc(env(safe-area-inset-bottom) - 6px))}
+ .app #gallery figure{height:clamp(200px,34svh,76vw)}
+}
+@media(prefers-reduced-transparency:reduce){.app :is(#mainNav,#find,.views,.home dialog){background:#0f161d;-webkit-backdrop-filter:none;backdrop-filter:none}}
+@keyframes rise{from{transform:translateY(100%)}}
+@keyframes dim{from{opacity:0}}
+
+/* Signed out, the app opens on this instead of the public home page. The launch screen stays as its backdrop. */
+.app .home :is(.scene,footer){display:none}
+.app .home #launch{display:block;z-index:0}
+.app.opened .home #launch .lit{opacity:1}
+.app .home #launch :is(.car,.mark){transition:transform .62s cubic-bezier(.32,.72,0,1)}
+.app.signing .home #launch .car{transform:translateY(calc(var(--screen)*-.3))}
+.app.signing .home #launch .mark{transform:translate(-50%,calc(var(--screen)*-.115))}
+.app .home dialog{width:100%;max-width:none;margin:auto 0 0;border-width:1px 0 0;border-radius:28px 28px 0 0;padding:30px 26px calc(22px + env(safe-area-inset-bottom));background:#0e151bf2;-webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%);box-shadow:0 -24px 90px #000c}
+.app .home dialog[open]{animation:rise .5s cubic-bezier(.32,.72,0,1)}
+.app .home dialog::backdrop{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.app .home dialog :is(.close,img){display:none}
+.app .home dialog h2{margin-top:0;font-size:26px}
+.app .home dialog button:not(.close){min-height:54px;border-radius:14px}
+.app .home dialog input{min-height:52px}
+.app .home dialog button:focus-visible{outline:none}

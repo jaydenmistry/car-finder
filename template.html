@@ -1,11 +1,13 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--APP-->
 <meta name="theme-color" content="#070b0f">
 <title>Market watch · Car Finder</title>
 <link rel="icon" href="__LOGO__">
 <style>/*DASHBOARD_CSS*/</style></head>
 <body>
+<!--LAUNCH-->
 <header><div class="wrap top">
   <a class="brand" href="#" aria-label="Car Finder dashboard"><img src="__LOGO__" alt="">Car Finder</a>
   <nav id="mainNav" aria-label="Dashboard">
@@ -19,6 +21,7 @@
     <button id="account" hidden aria-label="Account" title="Account"></button>
   </div>
 </div></header>
+<button id="find" aria-label="Search cars"><i data-icon="search"></i></button>
 <div class="hero">
   <div class="wrap">
     <div class="scene"></div>
@@ -88,7 +91,7 @@ const anchor=(url,label,cls='')=>/^https:\/\//.test(url)?'<a class="'+cls+'" hre
 /*LISTINGS*/
 const stamp=s=>s?new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'never'
 let shared={checks:{},alerts:[]},apiUsage=null,alertsEnabled=false
-let layout='grid',tab='best', saved=[], custom=[], owners=[], confirmed=[], storage=true, shown=[], hasApi=false, discord='off'
+let layout='grid',tab='best', saved=[], custom=[], owners=[], confirmed=[], storage=true, shown=[], hasApi=false, discord='off', pushKey=''
 let savesVersion=0, unsent=false, sending=null
 const storageKey=profile?'carfinder-v2-'+profile.id:'carfinder-v1'
 try{
@@ -197,6 +200,7 @@ async function poll(){
    apiUsage=status.usage
    alertsEnabled=status.alertsEnabled
    discord=status.discord
+   pushKey=status.pushKey
    ownerHint()
    await syncSaves(status.saves)
    if(status.shared!==shared.version){
@@ -217,7 +221,7 @@ async function poll(){
    $('health').className=status.failed?'warn':'live'
    $('sync').classList.toggle('spinning',status.busy)
  }catch{
-   $('health').textContent='Tracker offline'
+   $('health').textContent=navigator.onLine?'Tracker offline':'Offline · '+ago(data.updated)
    $('health').className='warn'
    $('sync').disabled=true
  }

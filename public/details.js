@@ -1,5 +1,5 @@
 const drawer=$('vehicle'), zoom=$('zoom')
-let detailRows=[],detailIndex=0,detailVersion=0,detail=null,images=[],imageIndex=0,openerURL='',transient=false
+let detailRows=[],detailIndex=0,detailVersion=0,detail=null,images=[],imageIndex=0,openerURL='',transient=false,returning=false
 function gallery(){
  const focused=document.activeElement
  const root=zoom.open?zoom:$('gallery')
@@ -157,7 +157,7 @@ function openListing(rows,index,temporary=false){
  drawer.showModal()
  $('detailScroll').scrollTop=0
  // The back button closes the car instead of leaving the page.
- if(!transient&&!history.state?.car)history.pushState({car:true},'',linkTo(detailRows[index]))
+ if(!transient&&!returning&&!history.state?.car)history.pushState({car:true},'',linkTo(detailRows[index]))
 }
 // Alerts and shared links end in #car= and open that car on top of the list.
 function openLinked(){
@@ -171,11 +171,18 @@ function openLinked(){
  openListing([row],0)
 }
 window.addEventListener('popstate',()=>{
- if(drawer.open&&!transient&&!history.state?.car)closeListing()
+ // Going back finishes a moment after a car closes. One opened in the meantime gets its own step.
+ if(returning&&!location.hash){
+   returning=false
+   if(drawer.open&&!transient)history.pushState({car:true},'',linkTo(detailRows[detailIndex]))
+   return
+ }
+ // A tapped alert only changes the address of an app that is already open.
+ if(drawer.open&&!transient&&!history.state?.car&&!location.hash.startsWith('#car='))closeListing()
  else openLinked()
 })
 function closeListing(){
- if(!transient&&history.state?.car)history.back()
+ if(!transient&&history.state?.car&&!returning){returning=true;history.back()}
  if(zoom.open)zoom.close()
  drawer.close()
  detailVersion++

@@ -38,6 +38,7 @@ nav button:hover:not(:disabled),#stats button:hover:not(:disabled),#search:hover
 #search{color:#c8cfd6;gap:5px}
 #search svg{width:16px}
 #add{padding:10px 17px}
+#find{display:none}
 #account{width:39px;min-height:39px;border-radius:50%;background:#17332f;color:var(--mint);border:1px solid #38615a;font-size:16px;padding:0}
 .hero{overflow:hidden;background:linear-gradient(95deg,#0b131b,#0c141e 40%,#080d13 90%)}
 .hero .wrap{position:relative;isolation:isolate}
@@ -159,7 +160,7 @@ th{font-weight:540;color:var(--muted)}
 .owner-result{border-top:1px solid var(--line);padding:14px 0}
 .owner-result button{margin-left:10px}
 .owner-result .marketOpen{margin:0;font-size:18px}
-body:has(dialog[open]){overflow:hidden}
+body:has(dialog[open]:not(.ghost)){overflow:hidden}
 dialog{margin:auto;background:var(--panel);border:1px solid #34404a;color:var(--ink);padding:0;max-width:100%;max-height:100%;overflow-wrap:anywhere}
 dialog::backdrop{background:#02070cc2;backdrop-filter:blur(5px)}
 dialog[open]{animation:enter .2s ease-out}

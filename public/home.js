@@ -11,6 +11,7 @@ const notices={
   cancelled:'GitHub login was cancelled or expired. Try again.',
   required:'Please log in to open your dashboard.'
 }
+const notice=Object.hasOwn(notices,login)?notices[login]:''
 // An alert opened while signed out still leads to its car after signing in.
 if(location.hash.startsWith('#car='))sessionStorage.setItem('carfinder-link',location.hash)
 if(location.hash||location.search||location.pathname==='/setup')history.replaceState(null,'','/')
@@ -35,7 +36,7 @@ for(const btn of document.querySelectorAll('.login'))btn.onclick=()=>openLogin()
 document.querySelector('.close').onclick=()=>dialog.close()
 dialog.onclick=e=>{
   const {left,right,top,bottom}=dialog.getBoundingClientRect()
-  if(e.target===dialog&&(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom))dialog.close()
+  if(!installed&&e.target===dialog&&(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom))dialog.close()
 }
 async function run(action){
   const controls=dialog.querySelectorAll('button:not(.close)')
@@ -65,8 +66,23 @@ el('useCode').onclick=()=>{
   el('account').focus()
 }
 el('back').onclick=()=>{choose();el('passkey').focus()}
+// The app has no public page. It opens on the launch screen, turns the headlights on and brings up the login.
+async function openApp(){
+  const {classList}=document.documentElement
+  dialog.oncancel=e=>e.preventDefault()
+  await headlights
+  classList.add('opened','signing')
+  try{sessionStorage.setItem('opened','1')}catch{}
+  openLogin(login==='required'?'':notice)
+  // GitHub opens in its own window on an iPhone. Coming back from it may already have finished the login.
+  document.addEventListener('visibilitychange',async()=>{
+    if(document.visibilityState==='visible'&&(await fetch('/status',{cache:'no-store'}).catch(()=>({}))).ok)location.replace('/dashboard')
+  })
+}
 if(setup){
   show('setup','Set up your passkey','Create your owner passkey on this device. This link works once.')
   dialog.showModal()
   el('name').focus()
-}else if(login)openLogin(Object.hasOwn(notices,login)?notices[login]:'')
+}else if(installed)openApp()
+else if(login)openLogin(notice)
+

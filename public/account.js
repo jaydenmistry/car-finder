@@ -45,11 +45,12 @@
     const members=info.members?.map((m,i)=>
       '<div class="item"><div><strong>@'+esc(m.login)+'</strong><div class="sub">GitHub ID '+m.github+'</div></div>'+
       '<button class="danger" data-revoke="'+i+'"'+inactive+'>Remove</button></div>').join('')
-    root.innerHTML='<div class="row"><div><strong>'+name+'</strong><div class="sub">'+title+' · 7-day session</div></div><button id="logout">Log out</button></div>'+
+    root.innerHTML='<div class="row"><div><strong>'+name+'</strong><div class="sub">'+title+' · '+(info.app?'Logged in for 30 days after each use':'7-day session')+'</div></div><button id="logout">Log out</button></div>'+
       '<p id="accountMessage" role="status"></p>'+
       (!info.recent?'<p class="warn">For security, log out and sign in again to make changes.</p>':'')+
       '<section><h3>Your passkeys</h3><p class="sub">Use a passkey to sign in on your device. Removing it ends its sessions.</p>'+keyList+
       '<form id="createKey"><label>Passkey name<input required maxlength="60" id="keyName" placeholder="Personal phone"'+inactive+'></label><button class="primary"'+inactive+'>Add passkey</button></form></section>'+
+      phoneApp.section()+
       '<section id="codes"><h3>Code login</h3><div>'+codeSection(info,inactive)+'</div></section>'+
       (info.owner?'<section><h3>Manage access</h3><p class="sub">Members share the tracker, title checks and search quota. Each account keeps its own saved cars.</p>'+
       (members||'<p class="sub">Only you have access.</p>')+
@@ -64,8 +65,10 @@
         if(root.isConnected&&$('modal').open)await showAccount(success)
       }catch(e){button.disabled=false;report(e.message)}
     }
+    phoneApp.wire(run)
     $('logout').onclick=async()=>{
       try{
+        await phoneApp.leave()
         await authRequest('logout')
         channel?.postMessage('logout')
         location.replace('/')
