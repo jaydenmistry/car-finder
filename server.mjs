@@ -134,7 +134,8 @@ const server=createServer(async (req,res)=>{
     const redirect=to=>{res.setHeader('Location',to);send(303,{})}
     if(req.method==='GET'&&['/','/setup'].includes(path)){
       if(user&&path==='/')return redirect('/dashboard')
-      return send(200,home.replace('data-github=""','data-github="'+auth.githubEnabled+'"'),'text/html')
+      return send(200,home.replace('data-github=""','data-github="'+auth.githubEnabled+'"')
+        .replace('data-codes=""','data-codes="'+(accounts.withCodes().length>0)+'"'),'text/html')
     }
     const dashboard=['/dashboard','/index.html'].includes(path)
     if(!user){

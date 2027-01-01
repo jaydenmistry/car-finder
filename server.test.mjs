@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { site } from './tests/site.mjs'
 import { appOrigin } from './accounts.mjs'
+import { codeAt, stepAt } from './codes.mjs'
 import { workerEnv } from './worker-env.mjs'
 
 const host='cars.example.com'
@@ -161,6 +162,115 @@ test('only the owner manages members, removal immediately revokes their sessions
   assert.equal((await auth('remove',cookie,details)).code,200)
   assert.equal((await call('/data',{cookie:member.cookie})).code,401)
   assert.equal((await github('member')).headers.location,'/?login=denied')
+})
+
+// The next code is already accepted, so a test can log in twice without waiting 30 seconds.
+const codeNow=(secret,ahead=0)=>codeAt(secret,stepAt(Date.now())+ahead)
+async function addCode(auth,cookie){
+  const start=await auth('code/options',cookie)
+  const {secret}=JSON.parse(start.body)
+  assert.equal((await auth('code/verify',cookie+'; '+start.cookie,{code:codeNow(secret)})).code,200)
+  return secret
+}
+function database(app,sql){
+  const db=new DatabaseSync(join(app.dir,'auth.sqlite'))
+  try{return sql.startsWith('SELECT')?db.prepare(sql).get():db.exec(sql)}finally{db.close()}
+}
+
+test('code login needs a confirmed setup, accepts each code once and opens a full session',async t=>{
+  const {app,call,auth,github}=await fixture(t)
+  const login=(name,code)=>auth('code','',{name,code})
+  const offered=async()=>/data-codes="true"/.test((await call('/')).body)
+  assert.equal((await auth('code/options')).code,401)
+  const {cookie}=await github('owner')
+  const start=await auth('code/options',cookie)
+  const {secret,link,qr}=JSON.parse(start.body)
+  assert.ok(link.startsWith('otpauth://totp/Car%20Finder:jay_?secret='+secret)&&qr.size&&qr.path)
+  // Nothing works until the app's first code comes back. A typo keeps the same key.
+  assert.equal((await login('jay_',codeNow(secret))).code,403)
+  assert.equal(await offered(),false)
+  const both=cookie+'; '+start.cookie
+  assert.equal((await auth('code/verify',both,{code:'12 345'})).code,400)
+  assert.equal((await auth('code/verify',(await github('owner')).cookie+'; '+start.cookie,{code:codeNow(secret)})).code,403)
+  assert.equal((await auth('code/verify',both,{code:codeNow(secret)})).code,200)
+  assert.equal((await auth('code/verify',both,{code:codeNow(secret,1)})).code,403)
+  assert.equal((await auth('code/options',cookie)).code,409)
+  assert.equal(await offered(),true)
+  const account=await auth('account',cookie)
+  assert.deepEqual({...JSON.parse(account.body).code,created:0},{created:0,lastUsed:null,paused:0})
+  assert.ok(!account.body.includes(secret))
+  const next=codeNow(secret,1)
+  const session=await login(' JAY_ ',next.slice(0,3)+' '+next.slice(3))
+  assert.equal(session.code,200)
+  assert.match(session.headers['set-cookie'].find(x=>x.startsWith('__Host-cf-session=')),/HttpOnly; SameSite=Lax; Max-Age=604800; Secure/)
+  assert.equal((await login('jay_',next)).code,403)
+  // A code opens the same kind of session as a passkey.
+  assert.equal((await auth('register/options',session.cookie)).code,200)
+  await app.restart()
+  assert.equal((await call('/data',{cookie:session.cookie})).code,200)
+  database(app,'UPDATE codes SET step=0')
+  assert.equal((await login('exampleowner',codeNow(secret))).code,200)
+  for(const body of [{},{name:'jay_'},{name:'jay_',code:'1234567'},{name:{},code:'123456'}])assert.equal((await auth('code','',body)).code,400)
+  assert.equal((await call('/auth/code',{origin:'https://other.example.com','x-car-finder':'auth'},{name:'jay_',code:codeNow(secret,1)})).code,403)
+})
+
+test('wrong codes pause code login for longer each time and leave other logins alone',async t=>{
+  const {app,auth,github}=await fixture(t)
+  const {cookie}=await github('owner')
+  const secret=await addCode(auth,cookie)
+  const wrong=()=>String((Number(codeNow(secret))+500000)%1e6).padStart(6,'0')
+  const login=(code,name='jay_')=>auth('code','',{name,code})
+  const miss=async times=>{for(let i=0;i<times;i++)assert.equal((await login(wrong())).code,403)}
+  await miss(4)
+  // Unknown names and half-typed codes do not count against anyone.
+  assert.equal((await login(codeNow(secret,1),'someone')).code,403)
+  assert.equal((await login('12')).code,400)
+  const fifth=await login(wrong())
+  assert.equal(fifth.code,429)
+  assert.match(fifth.body,/15 minutes/)
+  assert.equal((await login(codeNow(secret,1))).code,429)
+  await app.restart()
+  assert.equal((await login(codeNow(secret,1))).code,429)
+  assert.ok(JSON.parse((await auth('account',(await github('owner')).cookie)).body).code.paused>Date.now()+14*60000)
+  for(const length of ['30 minutes','60 minutes','2 hours']){
+    database(app,'UPDATE codes SET paused=0')
+    await miss(4)
+    assert.match((await login(wrong())).body,new RegExp(length))
+  }
+  database(app,'UPDATE codes SET paused=0,misses=99')
+  assert.match((await login(wrong())).body,/24 hours/)
+  database(app,'UPDATE codes SET paused=0')
+  assert.equal((await login(codeNow(secret,1))).code,200)
+  assert.equal(database(app,'SELECT misses FROM codes').misses,0)
+})
+
+test('members use their own codes, and turning codes off ends the sessions they opened',async t=>{
+  const {app,call,auth,github}=await fixture(t)
+  const {cookie}=await github('owner')
+  await auth('invite',cookie,{login:'Guest'})
+  const member=await github('member')
+  const secret=await addCode(auth,member.cookie)
+  const login=(name,ahead)=>auth('code','',{name,code:codeNow(secret,ahead)})
+  assert.equal((await login('jay_',1)).code,403)
+  const session=await login('@guest',1)
+  const owns=async cookie=>JSON.parse((await auth('account',cookie)).body)
+  assert.equal((await owns(session.cookie)).username,'@Guest')
+  assert.equal((await owns(cookie)).code,null)
+  database(app,'UPDATE codes SET step=0')
+  const other=await login('Guest')
+  assert.equal(other.code,200)
+  // The session that turns codes off stays. Others opened by a code end, and GitHub sessions are untouched.
+  assert.equal((await auth('code/remove',other.cookie)).code,200)
+  assert.equal((await auth('code/remove',other.cookie)).code,404)
+  for(const [kept,code] of [[other.cookie,200],[session.cookie,401],[member.cookie,200]])
+    assert.equal((await call('/data',{cookie:kept})).code,code)
+  assert.equal((await login('guest',1)).code,403)
+  await addCode(auth,member.cookie)
+  database(app,'UPDATE sessions SET created=0')
+  for(const action of ['options','verify','remove'])assert.equal((await auth('code/'+action,member.cookie)).code,403)
+  const [{id}]=JSON.parse((await auth('account',(await github('owner')).cookie)).body).members
+  assert.equal((await auth('remove',(await github('owner')).cookie,{id})).code,200)
+  assert.equal(database(app,'SELECT count(*) AS left FROM codes').left,0)
 })
 
 test('setup links expire, replace old links and cannot sign in by themselves',async t=>{

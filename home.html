@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-github="">
+<html lang="en" data-github="" data-codes="">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -15,6 +15,7 @@
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="github-mark" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7A11.6 11.6 0 0 0 8.3 23.3c.6.1.8-.3.8-.6v-2.1c-3.2.7-3.9-1.4-3.9-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.4-2.3 1.2-3.1-.2-.3-.6-1.5.1-3.1 0 0 .9-.3 3.2 1.2a11.1 11.1 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.7.8 1.2 1.8 1.2 3.1 0 4.5-2.8 5.5-5.4 5.8.5.4.8 1.1.8 2.2v3.1c0 .3.2.7.8.6A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></symbol>
   <symbol id="key" viewBox="0 0 24 24"><circle cx="9" cy="6" r="4"/><path d="M2 21v-2a7 7 0 0 1 10-6m6 3v6l2-2-2-2m3-5a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z"/></symbol>
 </svg>
 <div class="scene">
@@ -53,7 +54,14 @@
   <div id="choices">
     <button class="primary" id="passkey"><svg aria-hidden="true"><use href="#key"/></svg>Log in with a passkey</button>
     <button id="github"><svg aria-hidden="true"><use href="#github-mark"/></svg>Continue with GitHub</button>
+    <button id="useCode"><svg aria-hidden="true"><use href="#phone"/></svg>Use an authenticator code</button>
   </div>
+  <form id="code" hidden>
+    <label>Account name<input maxlength="100" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" id="account"></label>
+    <label>6-digit code<input maxlength="7" required inputmode="numeric" pattern="\d{3} ?\d{3}" title="Six digits" autocomplete="one-time-code" id="digits"></label>
+    <button class="primary">Log in</button>
+    <button type="button" id="back">Other ways to log in</button>
+  </form>
   <form id="setup" hidden>
     <label>Passkey name<input maxlength="60" required value="Personal passkey" autocomplete="off" id="name"></label>
     <button class="primary"><svg aria-hidden="true"><use href="#key"/></svg>Create passkey</button>

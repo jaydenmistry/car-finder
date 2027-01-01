@@ -3,9 +3,12 @@ import { chmodSync } from 'node:fs'
 import { digest, nonce } from './github.mjs'
 import { files } from './paths.mjs'
 import { dated } from './alerts.mjs'
+import { matchStep } from './codes.mjs'
 
 export const sessionSeconds=7*24*60*60
 export const setupMinutes=15
+// Every fifth wrong code in a row pauses code login. The pause doubles each time, up to a day.
+const pause=misses=>misses%5?0:Math.min(15*2**(misses/5-1),1440)*60000
 
 export function appOrigin(input,port){
   const url=new URL(input||'http://localhost:'+port)
@@ -34,6 +37,14 @@ export function openAccounts(ownerID){
       hash TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       created INTEGER NOT NULL, expires INTEGER NOT NULL, origin TEXT NOT NULL,
       credential TEXT REFERENCES credentials(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS codes(
+      account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      secret TEXT NOT NULL, created INTEGER NOT NULL, lastUsed INTEGER, step INTEGER NOT NULL,
+      misses INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS code_sessions(
+      hash TEXT PRIMARY KEY REFERENCES sessions(hash) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS reviews(
       vehicle TEXT PRIMARY KEY, facts TEXT NOT NULL, updated INTEGER NOT NULL
@@ -152,10 +163,11 @@ export function openAccounts(ownerID){
       if(!owner)return
       return one('UPDATE accounts SET login=? WHERE github=? RETURNING *',login,github)
     },
-    issue(id,origin,credential=null,previous){
+    issue(id,origin,credential=null,previous,byCode=false){
       const token=nonce(), now=Date.now()
       run('DELETE FROM sessions WHERE expires<=? OR hash=?',now,digest(previous||''))
       run('INSERT INTO sessions VALUES(?,?,?,?,?,?)',digest(token),id,now,now+sessionSeconds*1000,origin,credential)
+      if(byCode)run('INSERT INTO code_sessions VALUES(?)',digest(token))
       return token
     },
     logout:token=>run('DELETE FROM sessions WHERE hash=?',digest(token)),
@@ -172,6 +184,7 @@ export function openAccounts(ownerID){
           if(setupAccount(setupHash,origin)!==id)return false
           run('DELETE FROM sessions WHERE account=?',id)
           run('DELETE FROM credentials WHERE account=?',id)
+          run('DELETE FROM codes WHERE account=?',id)
         }else if(session(token,origin)?.id!==id)return false
         run('DELETE FROM setup WHERE account=?',id)
         run('INSERT INTO credentials(id,account,publicKey,counter,created,name) VALUES(?,?,?,?,?,?)',
@@ -185,6 +198,28 @@ export function openAccounts(ownerID){
         counter,Date.now(),key.id,key.account,key.counter)
       return updated.changes && account(key.account)
     },
-    forget:(id,key)=>run('DELETE FROM credentials WHERE account=? AND id=?',id,key).changes
+    forget:(id,key)=>run('DELETE FROM credentials WHERE account=? AND id=?',id,key).changes,
+    withCodes:()=>all('SELECT a.* FROM accounts a JOIN codes c ON c.account=a.id ORDER BY a.owner DESC'),
+    code:id=>one('SELECT created,lastUsed,paused FROM codes WHERE account=?',id),
+    addCode:(id,secret,step)=>run('INSERT OR IGNORE INTO codes(account,secret,created,step) VALUES(?,?,?,?)',id,secret,Date.now(),step).changes,
+    useCode(id,code){
+      const now=Date.now(),{secret,step,misses,paused}=one('SELECT * FROM codes WHERE account=?',id)
+      if(paused>now)return {wait:paused-now}
+      const used=matchStep(secret,code,step,now)
+      if(used){
+        run('UPDATE codes SET step=?,lastUsed=?,misses=0,paused=0 WHERE account=?',used,now,id)
+        return {ok:true}
+      }
+      const wait=pause(misses+1)
+      run('UPDATE codes SET misses=?,paused=? WHERE account=?',misses+1,wait&&now+wait,id)
+      return {wait}
+    },
+    // Turning codes off ends the sessions they opened, apart from the one making the change.
+    dropCode(id,token){
+      return transaction(()=>{
+        run('DELETE FROM sessions WHERE account=? AND hash<>? AND hash IN (SELECT hash FROM code_sessions)',id,digest(token))
+        return run('DELETE FROM codes WHERE account=?',id).changes
+      })
+    }
   }
 }

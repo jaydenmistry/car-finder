@@ -2,6 +2,7 @@ import { generateRegistrationOptions, generateAuthenticationOptions,
   verifyRegistrationResponse, verifyAuthenticationResponse } from '@simplewebauthn/server'
 import { digest, nonce, findGithubUser } from './github.mjs'
 import { sessionSeconds } from './accounts.mjs'
+import { digits, matchStep, newSecret, qr, setupLink } from './codes.mjs'
 
 export async function readJSON(req){
   const chunks=[]
@@ -18,9 +19,15 @@ export async function readJSON(req){
 
 export function createAuth(origin,accounts,github){
   const rpID=new URL(origin).hostname
-  // Display names never participate in access checks or identify saved passkeys.
+  // Display names never grant access or identify saved passkeys.
   const ownerName=process.env.CAR_FINDER_OWNER_NAME?.trim()||'jay_'
   const profile=user=>({id:user.id,owner:!!user.owner,username:user.owner?ownerName:'@'+user.login})
+  // Code login starts with a name, which only picks the account. The code proves who is asking.
+  const same=(a,b)=>!!a&&a.toLowerCase()===b.toLowerCase()
+  function named(name){
+    const people=accounts.withCodes()
+    return people.find(user=>same(profile(user).username,name))||people.find(user=>same(user.login,name.replace(/^@/,'')))
+  }
   const secure=origin.startsWith('https:')
   const prefix=secure?'__Host-cf-':'cf-'
   const flows=new Map()
@@ -35,18 +42,21 @@ export function createAuth(origin,accounts,github){
   }
   function begin(res,kind,details){
     const token=nonce()
-    const ttl=kind==='github'?600:180
+    const ttl=['github','code'].includes(kind)?600:180
     for(const [id,flow] of flows)if(flow.until<=Date.now())flows.delete(id)
     if(flows.size>=1024)flows.delete(flows.keys().next().value)
     flows.set(token,{...details,kind,until:Date.now()+ttl*1000})
     cookie(res,kind,token,ttl)
   }
-  function finish(req,res,kind){
-    const token=get(req,kind)
-    const flow=flows.get(token)
-    flows.delete(token)
-    cookie(res,kind,'',0)
+  function pending(req,kind){
+    const flow=flows.get(get(req,kind))
     if(flow?.kind===kind&&flow.until>Date.now())return flow
+  }
+  function finish(req,res,kind){
+    const flow=pending(req,kind)
+    flows.delete(get(req,kind))
+    cookie(res,kind,'',0)
+    return flow
   }
   const current=req=>accounts.session(get(req,'session'),origin)
   const recent=user=>user && Date.now()-user.created<15*60000
@@ -57,7 +67,7 @@ export function createAuth(origin,accounts,github){
     const user=current(req)
     const fail=(code,error)=>send(code,{error})
     const redirect=to=>{res.setHeader('Location',to);send(303,{})}
-    const signIn=(id,credential)=>cookie(res,'session',accounts.issue(id,origin,credential,token),sessionSeconds)
+    const signIn=(id,credential,byCode)=>cookie(res,'session',accounts.issue(id,origin,credential,token,byCode),sessionSeconds)
     if(req.method==='GET'&&path==='/auth/github/callback'){
       const flow=finish(req,res,'github')
       const code=url.searchParams.get('code')
@@ -106,7 +116,20 @@ export function createAuth(origin,accounts,github){
       signIn(key.account,key.id)
       return send(200,{ok:true})
     }
-    const stale=()=>fail(403,'Log out and sign in again to manage access or passkeys.')
+    if(path==='/auth/code'){
+      const name=typeof body.name==='string'?body.name.trim():'',code=digits(body.code)
+      if(!name||!code)return fail(400,'Enter your account name and the 6-digit code.')
+      const member=named(name)
+      const {ok,wait}=member?accounts.useCode(member.id,code):{}
+      if(wait){
+        const minutes=Math.ceil(wait/60000)
+        return fail(429,'Too many wrong codes. Try again in '+(minutes>90?Math.ceil(minutes/60)+' hours':minutes+(minutes===1?' minute':' minutes'))+' or log in another way.')
+      }
+      if(!ok)return fail(403,'That name and code didn’t match. Each code works once, so wait for a new one and try again.')
+      signIn(member.id,null,true)
+      return send(200,{ok:true})
+    }
+    const stale=()=>fail(403,'Log out and sign in again to manage access, passkeys or codes.')
     const expired=()=>fail(403,'This setup link has expired or was already used. Generate a new one in the server terminal.')
     if(path==='/auth/register/options'){
       const setupHash=typeof body.setup==='string'?digest(body.setup):null
@@ -147,6 +170,7 @@ export function createAuth(origin,accounts,github){
     if(path==='/auth/account')return send(200,{
       ...profile(user),githubEnabled,recent:recent(user),
       keys:accounts.keys(user.id).map(key=>({...key,current:key.id===user.credential})),
+      code:accounts.code(user.id)||null,
       members:user.owner?accounts.members():undefined
     })
     if(!recent(user))return stale()
@@ -154,6 +178,27 @@ export function createAuth(origin,accounts,github){
       if(typeof body.id!=='string'||body.id===user.credential)return fail(400,'Sign in a different way to remove this passkey.')
       if(!githubEnabled&&accounts.keys(user.id).length<=1)return fail(400,'Keep one passkey available for login.')
       if(!accounts.forget(user.id,body.id))return fail(404,'Passkey not found.')
+      return send(200,{ok:true})
+    }
+    if(path==='/auth/code/options'){
+      if(accounts.code(user.id))return fail(409,'Code login is already on.')
+      const secret=newSecret(),link=setupLink(secret,profile(user).username)
+      begin(res,'code',{id:user.id,secret,session:token})
+      return send(200,{secret,link,qr:qr(link)})
+    }
+    if(path==='/auth/code/verify'){
+      const flow=pending(req,'code'),code=digits(body.code)
+      if(!flow||flow.session!==token||flow.id!==user.id)return fail(403,'This setup expired. Close this window and start again.')
+      // A typo keeps the same key, so there is no need to scan again.
+      const step=code&&matchStep(flow.secret,code)
+      if(!step)return fail(400,'That code didn’t match. Enter the newest code from your app.')
+      finish(req,res,'code')
+      if(!accounts.addCode(user.id,flow.secret,step))return fail(409,'Code login is already on.')
+      return send(200,{ok:true})
+    }
+    if(path==='/auth/code/remove'){
+      if(!githubEnabled&&!accounts.keys(user.id).length)return fail(400,'Add a passkey first, so you can still log in.')
+      if(!accounts.dropCode(user.id,token))return fail(404,'Code login is already off.')
       return send(200,{ok:true})
     }
     if(!user.owner)return fail(403,'Only the owner can manage access.')
