@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {listingLink,applyChecks,shortlist} from './rules.mjs'
-import {dealerBatch,updateDealers,searches} from './dealers.mjs'
+import {dealerBatch,updateDealers,searches,parseDealerPage} from './dealers.mjs'
 import {cityDistance} from './location.mjs'
 import {ownerBatch} from './marketcheck.mjs'
 import {parseAlerts,webhookAllowed} from './alerts.mjs'
 import {reportLinks,summarizeReport,hasReport} from './reports.mjs'
-import {parseCards,luxuryCards,readCards,readInventory,readLuxury,collapsed,parseLocalInventory,cruiserAd,detailReport} from './inventory.mjs'
+import {parseCards,luxuryCards,readCards,readInventory,readLuxury,collapsed,parseLocalInventory,cruiserAd,detailReport,parseFranchise,readFranchise} from './inventory.mjs'
 import {advance,view} from './track.mjs'
 
 const vin='JTH12345678900001'
@@ -18,7 +18,7 @@ const ad={vin,name,url:'/inventory/view/1',miles:'92,760',price:'$14,999',carfax
 
 test('dealer links require matching VINs and stay with the appropriate offer',()=>{
   assert.equal(cruiserAd({...ad,url:'https://example.org/inventory/car'}),undefined)
-  assert.equal(cruiserAd({...ad,price:'$20,000'}),undefined)
+  assert.equal(cruiserAd({...ad,price:'$22,000'}),undefined)
   const direct=cruiserAd(ad)
   assert.equal(direct.clean,false)
   assert.equal(direct.price,14999)
@@ -32,7 +32,7 @@ test('dealer links require matching VINs and stay with the appropriate offer',()
   assert.equal(row.drop,undefined)
   assert.deepEqual(reportLinks(row),[['Open CARFAX report',report],['Dealer listing',direct.url]])
   assert.equal(hasReport(unrelated),false)
-  assert.match(reportLinks(unrelated)[0][1],new RegExp(second))
+  assert.deepEqual(reportLinks(unrelated)[0],['See it on CARFAX','https://www.carfax.com/vehicle/'+second])
   assert.equal(reportLinks(unrelated)[1][0],'Search dealer website')
   assert.equal(hasReport({...row,carfax:'https://www.carfax.com.example.org/vehiclehistory/example'}),false)
   assert.deepEqual(reportLinks({owner:true}),[])
@@ -120,6 +120,28 @@ test('matching one-accident reports remain reviewable after duplicate VIN matchi
   }
 })
 
+test('franchise dealers give the store, the fees and the CARFAX link of each car',async()=>{
+  const line=(label,value,isFinalPrice)=>({label,value,isFinalPrice})
+  const car=(n,patch={})=>({type:'used',offSite:true,accountId:'roswell',year:2021,make:'LEXUS',model:'ES 350',trim:'350',vin:'JTH'+String(n).padStart(14,'0'),link:'/used/LEXUS/2021-ES-'+n+'.htm',
+    bodyStyle:'Sedan',inventoryDate:'12/05/2026',stockNumber:'S'+n,images:[{uri:'https://pictures.dealer.com/a.jpg'}],
+    attributes:[{name:'engine',value:'3.5L V-6'},{name:'odometer',value:'61,000 miles'}],trackingAttributes:[{name:'odometer',value:'61000'},{name:'driveLine',value:'Front-Wheel Drive'}],
+    callout:[{href:report,imageSrc:'https://partnerstatic.carfax.com/img/valuebadge/1own.svg'}],pricing:{dprice:[line('Retail Value','$23,500'),line('<a href="#">Dealer Service Charge + Title Fee*</a>','$1,098'),line('Price','$22,998',true)]},...patch})
+  const page=(inventory,totalCount=inventory.length)=>"<script>DDC.WS.state['ws-inv-data']['inventory-data-bus2'] = "+JSON.stringify({WIS:{inventory,pageInfo:{totalCount},
+    accounts:{roswell:{name:'Nalley Toyota of "Roswell"',address:{city:'Roswell',state:'GA'}},away:{name:'Away',address:{city:'Macon',state:'GA'}}}}})+';</script>'
+  const pricey={pricing:{dprice:[line('Doc Fee','$999'),line('Price','$22,999',true)]}},call={pricing:{dprice:[line('Price','PLEASE_CALL',true)]}}
+  const {rows,total}=parseFranchise(page([car(1),car(2,pricey),car(3,call),car(4,{accountId:'away'}),car(5,{type:'new'}),car(6,{callout:[],make:'Ford',model:'Focus'})]),'Nalley')
+  assert.equal(total,6)
+  assert.deepEqual(rows.map(r=>[r.name,r.price,r.fees,r.allIn,r.miles,r.dealer,r.city,r.seen,r.body,r.drive,r.ownerCount,r.carfax,r.source]),
+    [['2021 Lexus ES 350',22998,1098,true,61000,'Nalley Toyota of "Roswell"','Roswell','2026-12-05','Sedan','FWD',1,report,'Nalley']])
+  assert.equal(rows[0].url,'https://www.nalleyacura.com/used/LEXUS/2021-ES-1.htm')
+  assert.throws(()=>parseFranchise('layout changed','Nalley'),/layout changed/)
+  const asked=[]
+  const pages=async url=>{asked.push(new URL(url).searchParams);return page([car(asked.length)],2)}
+  assert.equal((await readFranchise('Nalley',pages,none)).length,2)
+  assert.deepEqual(asked.map(q=>[q.get('internetPrice'),q.get('start'),q.getAll('make').length]),[['3000-21999',null,9],['3000-21999','1',9]])
+  await assert.rejects(readFranchise('Nalley',async()=>page([],40),none),/Only 0 of 40/)
+})
+
 const truecar=(id,slug='is',town='Duluth')=>({__typename:'ConsumerSummaryListing',pricing:{listPrice:14900},conditionHistory:{isCleanTitle:true},
   vehicle:{vin:id,year:2017,condition:'USED',mileage:92000,make:{name:'Lexus',slug:'lexus'},model:{name:slug.toUpperCase(),slug},
     details:{dealerCity:town,dealerState:'GA',listedAt:'2026-08-12'}}})
@@ -161,6 +183,15 @@ test('a blocked truecar search continues later and retired searches give way to 
   const endless=async url=>results([truecar(vin)],Number(new URL(url).searchParams.get('page')||1)+1)
   const paused=await updateDealers({...done,'lexus/is':{...done['lexus/is'],attempt:''}},{pages:2,load:endless,pause:none})
   assert.deepEqual([paused['lexus/is'].progress.page,paused['lexus/is'].error,paused['lexus/is'].items.length],[3,undefined,2])
+  // Pages read under an older price limit do not count toward the new one.
+  const before=asked.length
+  await updateDealers({...paused,'lexus/is':{...paused['lexus/is'],progress:{...paused['lexus/is'].progress,scope:'all pages'}}},{pages:1,load:async url=>{asked.push(url);return results([truecar(vin)])},pause:none})
+  assert.ok(!asked[before].includes('page='))
+})
+test('truecar prices can include fees, which each ad says for itself',()=>{
+  const offer=(id,listPrice,noExtraDealerFees)=>({...truecar(id),pricing:{listPrice},noExtraDealerFees})
+  const rows=parseDealerPage(nextData({__APOLLO_STATE__:{a:offer(vin,22988,false),b:offer(second,19998,true),c:offer('JTH12345678900003',24000,true)}}),'lexus/is')
+  assert.deepEqual(rows.map(r=>[r.price,r.allIn,r.fees]),[[22988,true,undefined],[19998,true,0]])
 })
 
 test('owner searches reserve per page, stop at the cap and keep partial results',async()=>{

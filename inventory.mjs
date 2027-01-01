@@ -1,27 +1,33 @@
 import {launch} from './browser.mjs'
 import {japanese,redFlag,searchMiles} from './rules.mjs'
 import {cityDistance} from './location.mjs'
+import {inBudget,maxPrice,minPrice} from './cars.mjs'
 
 const cruiser='https://atlantacarcruiser.com/inventory/search'
 const choice='https://www.1stchoiceautosga.com/newandusedcars?clearall=1'
-const nissan='https://www.mynissanmarietta.com/used-cars-under-20000-for-sale'
+const nissan='https://www.mynissanmarietta.com/used-cars-under-'+maxPrice+'-for-sale'
 const best='https://www.atlantabestusedcars.com/cars'
 const vc='https://www.vccarsg.com/inventory'
 const georgia='https://www.georgiacarcompany.com/newandusedcars'
 const luxury='https://www.gwinnettluxurymotors.com/cars-for-sale'
+// Franchise dealers on one shared website system. Every Nalley site lists the cars of the whole group.
+export const franchises={
+  'Jackson Acura':'https://www.jacksonacura.com','Acura Carland':'https://www.acuracarland.com',
+  'Hennessy Lexus of Gwinnett':'https://www.lexusgwinnett.com','Nalley':'https://www.nalleyacura.com'
+}
 const number=text=>Number(String(text??'').replace(/[$,\s]/g,''))
 const validVin=vin=>/^[A-HJ-NPR-Z0-9]{17}$/.test(vin||'')
 function inventoryAd(site,ad){
   const distance=cityDistance(ad.city)
   if(!validVin(ad.vin)||!japanese.test(ad.name)||redFlag.test(ad.name)||
-    !(distance!==null&&distance<=searchMiles&&ad.price>=3000&&ad.price<20000&&ad.miles>=1000&&ad.miles<=150000))return
+    !(distance!==null&&distance<=searchMiles&&inBudget(ad)&&ad.miles>=1000&&ad.miles<=150000))return
   if(!URL.canParse(ad.url,site))return
   const u=new URL(ad.url,site)
-  if(u.origin!==new URL(site).origin||u.username||u.password||!/^\/(inventory|vdp)\//i.test(u.pathname))return
+  if(u.origin!==new URL(site).origin||u.username||u.password||!/^\/(inventory|vdp|used|certified)\//i.test(u.pathname))return
   const carfax=/^https:\/\/www\.carfax\.com\/vehiclehistory\/[\w\/-]+/.test(ad.carfax||'')?ad.carfax:undefined
   const body=ad.body||(/\b(?:ES|IS|GS|TLX|RLX|Camry|Avalon|Q50|Maxima|Sentra|Altima|Versa)\b/i.test(ad.name)?'Sedan':'Unknown')
   return {...ad,body,url:u.href,carfax,group:'pending',clean:false,direct:true,
-    source:ad.dealer,distance:Math.round(distance*10)/10,price:Math.round(ad.price),
+    source:ad.source||ad.dealer,distance:Math.round(distance*10)/10,price:Math.round(ad.price),
     note:'Direct dealer inventory. Confirm title, history and the total cash price with the dealer.',
     links:{'Dealer inventory':site},headline:'Check title'}
 }
@@ -97,6 +103,57 @@ export function parseLuxury(html,card){
       transmission:v.vehicleTransmission,exterior:v.color,photo:/^https:\/\/cdn\d+\.carsforsale\.com\//.test(v.image)?v.image:undefined,
       carfax:card.carfax})
   }
+}
+
+// The object that starts at a position in the page's script.
+function embedded(html,start){
+  for(let i=start,depth=0,quoted=false;i<html.length;i++){
+    const c=html[i]
+    if(quoted){if(c==='\\')i++;else if(c==='"')quoted=false}
+    else if(c==='"')quoted=true
+    else if(c==='{')depth++
+    else if(c==='}'&&!--depth)return JSON.parse(html.slice(start,i+1))
+  }
+  throw Error('Inventory layout changed')
+}
+// Each car comes with its store, the price with and without the dealer's fees, and the dealer's own CARFAX link.
+export function parseFranchise(html,name){
+  const site=franchises[name],at=html.search(/DDC\.WS\.state\['ws-inv-data'\]\['[\w-]+'\]\s*=\s*\{/)
+  const data=at<0?null:embedded(html,html.indexOf('{',at)).WIS
+  if(!Array.isArray(data?.inventory)||!data.accounts||!Number.isInteger(data.pageInfo?.totalCount))throw Error('Inventory layout changed')
+  const rows=data.inventory.flatMap(car=>{
+    const store=data.accounts[car.accountId],[shown,raw]=[car.attributes,car.trackingAttributes].map(list=>Object.fromEntries((list||[]).map(x=>[x.name,x.value])))
+    if(car.type!=='used'||store?.address?.state!=='GA')return []
+    // Each dealer names the lines of its price differently, but the last one is the total and the fees say so.
+    const lines=car.pricing?.dprice||[],price=number(lines.find(p=>p.isFinalPrice)?.value)
+    const fees=lines.filter(p=>!p.isFinalPrice&&/\b(?:fees?|charge)\b/i.test(String(p.label).replace(/<[^>]*>/g,' '))).reduce((sum,p)=>sum+(number(p.value)||0),0)
+    if(!inBudget({price:price-fees}))return []
+    const title=[car.year,car.make,car.model,car.trim].filter(Boolean).join(' ').replace(/\b(?:LEXUS|INFINITI|ACURA)\b/g,w=>w[0]+w.slice(1).toLowerCase()).replace(/\b(\S+) \1\b/g,'$1')
+    const [month,day,year]=String(car.inventoryDate).split('/'),badges=(car.callout||[]).filter(x=>/^https:\/\/www\.carfax\.com\/vehiclehistory\//.test(x.href||''))
+    const ad=inventoryAd(site,{name:title,vin:car.vin,url:car.link,source:name,dealer:store.name,city:store.address.city,price,allIn:true,fees:fees||undefined,
+      miles:number(raw.odometer),stock:car.stockNumber,seen:year?year+'-'+month+'-'+day:undefined,trim:car.trim,engine:shown.engine?.replace(/ (\d)$/,' $1-cylinder'),body:/sedan/i.test(car.bodyStyle||'')?'Sedan':'Other',
+      transmission:shown.transmission,drive:/all|four|4/i.test(raw.driveLine||'')?'AWD':/front/i.test(raw.driveLine||'')?'FWD':/rear/i.test(raw.driveLine||'')?'RWD':undefined,
+      exterior:shown.exteriorColor,interior:shown.interiorColor,cityMpg:number(raw.cityFuelEconomy)||undefined,highwayMpg:number(raw.highwayFuelEconomy)||undefined,
+      photo:car.images?.[0]?.uri,photos:(car.images||[]).map(x=>x.uri).filter(uri=>/^https:\/\//.test(uri||'')).slice(0,20),
+      carfax:badges[0]?.href,ownerCount:badges.some(x=>/1own/.test(x.imageSrc||''))?1:undefined})
+    return ad?[{...ad,...(car.certified?{certified:true,note:'Certified by the dealer. '+ad.note}:{})}]:[]
+  })
+  return {rows,total:data.pageInfo.totalCount,returned:data.inventory.length}
+}
+export async function readFranchise(name,request=get,pause=wait){
+  const query=new URLSearchParams({internetPrice:minPrice+'-'+(maxPrice-1),odometer:'1000-150000'}),rows=[]
+  for(const make of ['Acura','Honda','INFINITI','Lexus','Mazda','Mitsubishi','Nissan','Subaru','Toyota'])query.append('make',make)
+  let read=0,total=0
+  for(let page=0;page<15;page++){
+    if(page)await pause(2000)
+    const batch=parseFranchise(await request(franchises[name]+'/used-inventory/index.htm?'+query+(read?'&start='+read:'')),name)
+    rows.push(...batch.rows)
+    read+=batch.returned
+    total=batch.total
+    if(!batch.returned||read>=total)break
+  }
+  if(read<total*.9)throw Error('Only '+read+' of '+total+' cars loaded')
+  return rows
 }
 
 export function detailReport(html,vin){
@@ -244,7 +301,7 @@ async function luxuryPages(){
     return [...cards.values()]
   }finally{await browser.close()}
 }
-const affordable=r=>japanese.test(r.name)&&!redFlag.test(r.name)&&r.price>=3000&&r.price<20000&&r.miles>=1000&&r.miles<=150000
+const affordable=r=>japanese.test(r.name)&&!redFlag.test(r.name)&&inBudget(r)&&r.miles>=1000&&r.miles<=150000
 // A car's page is read once. Later checks refresh its price and mileage from the search results.
 export async function readLuxury(previous=[],pages=luxuryPages,request=get,pause=wait){
   const known=new Map(previous.map(r=>[r.url,r])),rows=[]
@@ -267,13 +324,14 @@ export const localFeeds={
   'VC Cars Gwinnett':()=>readCards(vc),
   'Georgia Car Company':()=>readCards(georgia),
   'Gwinnett Luxury Motors':readLuxury,
-  'Atlanta Best Used Cars':readBest
+  'Atlanta Best Used Cars':readBest,
+  ...Object.fromEntries(Object.keys(franchises).map(name=>[name,()=>readFranchise(name)]))
 }
 // Losing half the cars at once is more likely a bad answer than a sale. Believe it the second time.
 export const collapsed=(old,items)=>old?.items?.length>=10&&items.length<old.items.length/2&&!old.short
 export async function updateLocal(dealers,full=false){
   const keys=Object.keys(localFeeds).sort((a,b)=>(dealers[a]?.attempt||'').localeCompare(dealers[b]?.attempt||''))
-  for(const key of keys.filter((key,i)=>full||i<2||!dealers[key]?.attempt)){
+  for(const key of keys.filter((key,i)=>full||i<3||!dealers[key]?.attempt)){
     const attempt=new Date().toISOString()
     try{
       const rows=await localFeeds[key](dealers[key]?.items)
@@ -283,7 +341,7 @@ export async function updateLocal(dealers,full=false){
         console.warn(key,'returned only',items.length,'listings. Keeping the previous check.')
         continue
       }
-      dealers[key]={attempt,checked:attempt,scope:'all pages',items}
+      dealers[key]={attempt,checked:attempt,scope:'all pages to $'+maxPrice,items}
       console.log(key,items.length,'direct listings')
     }catch(error){
       dealers[key]={...dealers[key],attempt,error:'Inventory unavailable'}

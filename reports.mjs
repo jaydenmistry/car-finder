@@ -1,5 +1,5 @@
-// Direct report URLs are taken only from dealer cards carrying the same VIN.
-// Other links are explicitly labeled searches, never inferred report URLs.
+// Report links are taken only from dealer cards carrying the same VIN. CARFAX also has a page for
+// every car it lists, at an address made of the VIN. Anything else is a labeled search.
 const dealerSites={
   'olympic auto sales':'olympicautoga.com','cobb luxury cars':'cobbluxurycars.com',
   'atlanta best used cars':'atlantabestusedcars.com','autonation usa kennesaw':'autonationusa.com',
@@ -10,6 +10,7 @@ const dealerSites={
   'atlanta car cruiser':'atlantacarcruiser.com','carma automotive group (ga)':'carmaautogroup.com',
   '1st choice autos':'1stchoiceautosga.com','nissan of marietta':'mynissanmarietta.com'
 }
+export const carfaxPage=vin=>'https://www.carfax.com/vehicle/'+vin
 export const hasReport=r=>/^[A-HJ-NPR-Z0-9]{17}$/.test(r.vin||'')&&/^https:\/\/www\.carfax\.com\/vehiclehistory\/[\w/-]+/.test(r.carfax||'')
 export function reportLinks(r){
   const links=[]
@@ -17,7 +18,7 @@ export function reportLinks(r){
   const search=terms=>'https://www.google.com/search?q='+encodeURIComponent(terms)
   if(hasReport(r))
     links.push(['Open CARFAX report',r.carfax])
-  else if(vin)links.push(['Search CARFAX by VIN',search('site:carfax.com "'+vin+'"')])
+  else if(vin&&r.source!=='CARFAX')links.push(['See it on CARFAX',carfaxPage(vin)])
   if(r.direct||r.dealerUrl)links.push(['Dealer listing',r.direct?r.url:r.dealerUrl])
   else if(r.dealer?.startsWith('CarMax ')&&r.links?.CarMax)links.push(['Dealer listing',r.links.CarMax])
   else if(r.dealer||vin&&!r.owner){
