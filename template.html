@@ -308,16 +308,52 @@ $('incoming').onclick=()=>{
    div.querySelector('button').onclick=()=>{
      const row=all().find(x=>x.url===r.url)
      if(row){$('modal').close();openListing([row],0);return}
-     addListing(r.url)
-     const form=$('manual').elements
-     for(const [field,value] of Object.entries({car:r.name,town:r.city,odo:r.miles,cash:r.price,dist:r.distance}))if(value!=null)form[field].value=value
-     if(r.owner)form.seller.value='owner'
+     fillListing(r)
    }
    $('content').append(div)
  }
 }
+function fillListing(r){
+ addListing(r.url)
+ const form=$('manual').elements
+ for(const [field,value] of Object.entries({car:r.name,town:r.city,odo:r.miles,cash:r.price,dist:r.distance}))if(value!=null)form[field].value=value
+ if(r.owner)form.seller.value='owner'
+}
 $('pasteAlert').onclick=()=>{
- modal('Paste a saved-search alert','<p>Paste the email or a list of ad links. Only direct listing links are recognized. The text stays in this window. Only the ad you add is kept.</p><textarea id="alertText" aria-label="Alert text" maxlength="80000" placeholder="Paste text with listing links"></textarea><div id="adLinks"></div>')
+ modal('Paste an email or a list of ads','<p>'+(live?'Paste an email or any list of ads. Cars with a price, mileage and city next to their link can be added all at once. Only the parts with a listing link are sent to your server, and only the cars you add are kept.':
+  'Paste the email or a list of ad links. Only direct listing links are recognized. The text stays in this window. Only the ad you add is kept.')+'</p><textarea id="alertText" aria-label="Alert text" maxlength="80000" placeholder="Paste text with listing links"></textarea><div id="adLinks"></div>')
+ let reading=0
+ // The server reads the name, price, mileage and city next to each link, so a whole list goes in at once.
+ async function readAds(text,links){
+   const turn=++reading
+   const listed=part=>(part.match(/https:\/\/[^\s<>"']+/gi)||[]).some(url=>listingLink(url.replaceAll('&amp;','&').replace(/[.,;)]+$/,'')))
+   // A line with both a price and a link starts a new car, even without an empty line above it.
+   const parts=text.replace(/\n(?=[^\n]*\$\s*\d[^\n]*https:\/\/)/g,'\n\n').split(/\n\s*\n|<\/(?:tr|li|article)>/i).filter(listed).join('\n\n').slice(0,60000)
+   const send=add=>privateFetch('/paste',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'paste'},body:JSON.stringify({text:parts,add})})
+   const response=await send(false)
+   if(!response.ok||turn!==reading||!$('adLinks'))return
+   const {rows}=await response.json(),ready=rows.filter(r=>r.complete),rest=links.size-ready.length
+   if(!ready.length)return
+   $('adLinks').innerHTML='<div class="nextStep"><p>'+ready.length+(ready.length===1?' car is':' cars are')+' ready to add.'+(rest>0?' '+rest+' more '+(rest===1?'is':'are')+' outside your limits or missing details.':'')+'</p><button class="primary">Add '+(ready.length===1?'it':'all '+ready.length)+'</button></div>'
+   for(const r of rows){
+     const row=document.createElement('div')
+     row.className='owner-result'
+     row.innerHTML=anchor(r.url,(r.name||r.source)+' ↗')+(r.complete?'<div class="sub">'+money(r.price)+' · '+num(r.miles)+' mi · '+fmtCity(r)+'</div>':' <button>Fill details</button>')
+     if(!r.complete)row.querySelector('button').onclick=()=>fillListing(r)
+     $('adLinks').append(row)
+   }
+   const button=$('adLinks').querySelector('.primary')
+   button.onclick=async()=>{
+     button.disabled=true
+     const answer=await send(true).catch(()=>null)
+     if(!answer?.ok){button.disabled=false;toast('Could not add the cars. Try again.');return}
+     const {added,...latest}=await answer.json()
+     shared=latest
+     $('modal').close()
+     changed();coverage();reset();choose(ready.every(r=>r.owner)?'owners':'fresh')
+     toast(added+(added===1?' car':' cars')+' added.'+(ready.some(r=>r.owner)?' Private sellers are under Owners.':''))
+   }
+ }
  function showLinks(text){
    const links=new Map()
    for(const match of text.slice(0,80000).matchAll(/https:\/\/[^\s<>"']+/gi)){
@@ -333,6 +369,7 @@ $('pasteAlert').onclick=()=>{
      row.querySelector('button').onclick=()=>addListing(link.url)
      container.append(row)
    }
+   if(live&&links.size)readAds(text,links).catch(()=>{})
  }
  $('alertText').onpaste=e=>{
    const markup=e.clipboardData?.getData('text/html')||''

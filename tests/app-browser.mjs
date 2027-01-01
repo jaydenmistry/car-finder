@@ -32,20 +32,22 @@ await page.route('https://github.com/login/oauth/authorize**',route=>{
 })
 const gone=()=>page.waitForFunction(()=>!document.getElementById('launch'))
 const fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)
-// A finger that reports its position every few milliseconds, like a real one.
-const swipe=(target,from,to,time,{rest=0,lift=true}={})=>page.evaluate(async([target,from,to,time,rest,lift])=>{
-  const element=document.querySelector(target),pause=time=>new Promise(done=>setTimeout(done,time))
-  const fire=(type,y)=>{
-    const touch=new Touch({identifier:1,target:element,clientX:200,clientY:y})
-    element.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:type==='touchend'?[]:[touch],changedTouches:[touch]}))
+// A finger that reports its position every 8 ms. Its times are set by hand, as a phone does, so a busy computer cannot slow it down.
+const swipe=(target,from,to,time,{rest=0}={})=>page.evaluate(async([target,from,to,time,rest])=>{
+  const element=document.querySelector(target),start=performance.now()
+  const fire=(type,y,after)=>{
+    const touch={clientX:200,clientY:y},event=new Event(type,{bubbles:true,cancelable:true})
+    Object.defineProperties(event,{touches:{value:type==='touchend'?[]:[touch]},changedTouches:{value:[touch]},timeStamp:{value:start+after}})
+    element.dispatchEvent(event)
   }
-  fire('touchstart',from)
-  const start=performance.now()
-  for(let now;(now=performance.now()-start)<time;await pause(6))fire('touchmove',from+(to-from)*now/time)
-  fire('touchmove',to)
-  await pause(rest)
-  if(lift)fire('touchend',to)
-},[target,from,to,time,rest,lift])
+  fire('touchstart',from,0)
+  for(let now=8;now<time;now+=8){
+    fire('touchmove',from+(to-from)*now/time,now)
+    await new Promise(done=>setTimeout(done,4))
+  }
+  fire('touchmove',to,time)
+  fire('touchend',to,time+rest+4)
+},[target,from,to,time,rest])
 const carOpen=()=>page.evaluate(()=>document.getElementById('vehicle').open)
 const still=()=>page.waitForFunction(()=>!document.querySelector('.ghost,.shade')&&!document.getElementById('vehicle').style.transform)
 const openCar=async()=>{
@@ -156,8 +158,23 @@ try{
   await page.tap('#close')
   await still()
 
+  // A list from a chat goes in with one tap, even without empty lines between the cars.
+  await page.locator('#mainNav [data-nav="owners"]').tap()
+  await page.tap('#pasteAlert')
+  const ad=(line,n)=>line+' https://www.facebook.com/marketplace/item/17516281798630'+n
+  const sent=[]
+  page.on('request',request=>{if(request.url().endsWith('/paste'))sent.push(request.postData())})
+  await page.fill('#alertText',['Hi Sam, unsubscribe at https://example.org/private-link\n',ad('2017 Lexus IS 350 F Sport $14,500 78,200 miles Duluth, GA',10),'Private seller; clean title.',ad('2015 Toyota Avalon XLE Premium $13,750 98,000 miles Marietta, GA',11),'Dealer.\n',ad('2014 Lexus ES 350',12)].join('\n'))
+  await page.waitForFunction(()=>/2 cars are ready to add\. 1 more is/.test(document.getElementById('adLinks').textContent))
+  await page.tap('#adLinks .primary')
+  await page.waitForFunction(()=>/2 cars added\. Private sellers are under Owners/.test(document.getElementById('toast').textContent))
+  assert.match(await page.innerText('#grid'),/2015 Toyota Avalon XLE Premium/)
+  assert.ok(sent.length&&!sent.join().includes('private-link'),'Only parts with a listing link leave the phone')
+  await still()
+
   // Without a connection the last list still opens. Logging out removes it.
   await page.waitForFunction(async()=>(await (await caches.open('pages')).keys()).length===1)
+  await page.locator('#mainNav [data-nav="discover"]').tap()
   const cars=await page.locator('article').count()
   await context.setOffline(true)
   await page.evaluate(()=>sessionStorage.clear())

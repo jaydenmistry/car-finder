@@ -1,5 +1,5 @@
 import { ownerBatch } from './marketcheck.mjs'
-import { announce,discordWebhook,hostedRows,post } from './notify.mjs'
+import { announce,briefing,discordWebhook,hostedRows,post } from './notify.mjs'
 import { createPush } from './push.mjs'
 import { installTags,manifest } from './app.mjs'
 import { parseAlerts,webhookAllowed } from './alerts.mjs'
@@ -79,6 +79,16 @@ lastAttempt=Date.parse(initial.updated)||0
 // One message at a time, so a scan and an email import cannot announce the same car twice.
 let messages=Promise.resolve()
 const listed=async()=>hostedRows((await snapshot()).rows,accounts.shared())
+// Cars someone just pasted in are not news to anyone's phone. Their price drops still are.
+function hush(rows){
+  messages=messages.then(async()=>{
+    const all=await listed(),pasted=new Set(rows.map(r=>r.url))
+    for(const [store,id] of [...(discord?[[accounts,accounts.owner.id]]:[]),...accounts.listeners().map(({id})=>[accounts.heard(id),id])]){
+      const {events,remember}=briefing(all,store,accounts.saves(id).saved)
+      remember(events.filter(e=>pasted.has(e.row.url)))
+    }
+  }).catch(error=>console.error('Could not note the pasted cars.',error.message))
+}
 function tell(warning){
   if(!accounts.owner)return
   if(discord)messages=messages.then(async()=>{
@@ -184,6 +194,17 @@ const server=createServer(async (req,res)=>{
       try{lists=savedLists(await readJSON(req))}catch{return send(400,{})}
       const updated=accounts.storeSaves(user.id,lists.data,lists.expected)
       return updated?send(200,{updated}):send(409,accounts.saves(user.id))
+    }
+    if(path==='/paste'&&req.method==='POST'){
+      if(req.headers.origin!==origin||req.headers['x-car-finder']!=='paste')return send(403,{})
+      let body
+      try{body=await readJSON(req)}catch{return send(400,{})}
+      const rows=parseAlerts({text:String(body.text||'')})
+      if(body.add!==true)return send(200,{rows})
+      const ready=rows.filter(r=>r.complete)
+      accounts.importAlerts(ready)
+      hush(ready)
+      return send(200,{added:ready.length,...accounts.shared(),version:accounts.sharedVersion()})
     }
     if(path.startsWith('/push/')&&req.method==='POST'){
       if(req.headers.origin!==origin||req.headers['x-car-finder']!=='push')return send(403,{})

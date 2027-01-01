@@ -509,6 +509,31 @@ test('a phone signs up for alerts, hears about new ads and forgets everything wh
   assert.equal(database(app,'SELECT count(*) AS left FROM heard WHERE account NOT IN (SELECT id FROM accounts)').left,0)
 })
 
+test('a pasted list goes in at once, and only its later price drops are news',async t=>{
+  const token='fixture'.repeat(6)
+  const {app,call,github}=await fixture(t,{CAR_FINDER_ALERT_TOKEN:token,DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/123/fixture-token'})
+  const heard=async()=>(await readFile(join(app.dir,'discord.log'),'utf8').catch(()=>'')).split('\n').filter(Boolean).map(line=>JSON.parse(line).content)
+  const until=async count=>{for(let i=0;i<60&&(await heard()).length<count;i++)await new Promise(resolve=>setTimeout(resolve,100));return heard()}
+  await until(1)
+  const link=n=>'https://www.facebook.com/marketplace/item/17516281798630'+n
+  const text=['2017 Lexus IS 350 F Sport $14,500 78,200 miles Duluth, GA '+link(10)+'\nPrivate seller; ad says clean title.','2015 Toyota Avalon XLE Premium $13,750 98,000 miles Marietta, GA '+link(11)+'\nDealer. Under your $15,000 goal.',
+    '2016 Honda Accord Touring $24,000 60,000 miles Marietta, GA '+link(12),'2014 Lexus ES 350 '+link(13)].join('\n\n')
+  const {cookie}=await github('owner'),headers={cookie,origin,'x-car-finder':'paste'}
+  assert.equal((await call('/paste',{...headers,cookie:''},{text})).code,401)
+  assert.equal((await call('/paste',{...headers,origin:'https://other.example.com'},{text})).code,403)
+  const {rows}=JSON.parse((await call('/paste',headers,{text})).body)
+  assert.deepEqual(rows.map(r=>[r.name,r.price,!!r.complete,r.owner]),[['2017 Lexus IS 350 F Sport',14500,true,true],['2015 Toyota Avalon XLE Premium',13750,true,false],['2014 Lexus ES 350',undefined,false,false]])
+  assert.equal(JSON.parse((await call('/shared',{cookie})).body).alerts.length,0)
+  const added=JSON.parse((await call('/paste',headers,{text,add:true})).body)
+  assert.deepEqual([added.added,added.alerts.length,added.alerts.every(r=>r.fresh)],[2,2,true])
+  await new Promise(resolve=>setTimeout(resolve,500))
+  await call('/hooks/alerts',{authorization:'Bearer '+token},{text:text.replace('$14,500','$13,500')})
+  const messages=await until(2)
+  assert.equal(messages.length,2)
+  assert.match(messages[1],/Price drop.*2017 Lexus IS 350 F Sport.*\$14,500 → \$13,500/)
+  assert.doesNotMatch(messages[1],/Avalon/)
+})
+
 test('discord hears about the connection once and about new owner ads right away',async t=>{
   const token='fixture'.repeat(6)
   const {app,call,github}=await fixture(t,{CAR_FINDER_ALERT_TOKEN:token,DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/123/fixture-token'})
