@@ -5,7 +5,7 @@ const phoneApp=(()=>{
   const glide='cubic-bezier(.32,.72,0,1)',pause=time=>new Promise(done=>setTimeout(done,time))
   const iphone=/iPhone|iPod/.test(navigator.userAgent)
   if(!installed)return {
-    section:()=>iphone?'<section><h3>iPhone app</h3><p class="sub">Open this site in Safari, tap Share and choose <strong>Add to Home Screen</strong>. The app opens full screen, can send alerts and keeps you logged in for 30 days after each use.</p></section>':'',
+    section:()=>iphone?'<section><h3>iPhone app</h3><p class="sub">In Safari or Chrome, tap Share and choose <strong>Add to Home Screen</strong>. The app opens full screen, can send alerts and keeps you logged in for 30 days after each use.</p></section>':'',
     wire(){},async leave(){}
   }
 

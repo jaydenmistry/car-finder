@@ -45,8 +45,8 @@ The GitHub ID and this passkey belong to the same owner account. The optional `C
 
 ## iPhone app
 
-1. Open your Car Finder address in Safari, tap **Share** and choose **Add to Home Screen**. Leave **Open as Web App** on if your iPhone shows it.
-2. Open the new icon and log in. The app keeps its own login, separate from Safari. A passkey from your Apple account works in both.
+1. Open your Car Finder address in Safari or Chrome, tap **Share** and choose **Add to Home Screen**. Leave **Open as Web App** on if your iPhone shows it.
+2. Open the new icon and log in. The app keeps its own login, separate from the browser. A passkey from your Apple account works in both.
 3. Tap **Turn on** when the app offers alerts, or use **Account → Alerts on this iPhone** later. A first alert confirms that it works.
 
 Alerts cover new matches, price drops of $100 or more and saved cars that disappear. Tapping one opens that car. They need iOS 16.4 or later and no setup on the server, which creates its own signing key on the first use. Apple delivers them, so keep outbound HTTPS to `web.push.apple.com` available. When more than three things happen at once, the phone gets one summary.
