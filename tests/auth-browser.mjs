@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert'
+import { codeAt, stepAt } from '../codes.mjs'
 
 export async function virtualAuthenticator(page){
   const client=await page.context().newCDPSession(page)
@@ -51,6 +52,37 @@ export async function signIn(page,app){
   await account()
   assert.match(await page.innerText('.account-panel'),/Owner device/)
   page.on('dialog',dialog=>dialog.accept())
+  await page.click('#codeOn')
+  const {square,color}=await page.locator('.qr').evaluate(svg=>{
+    const {width,height}=svg.getBoundingClientRect()
+    return {square:width===height&&width>=180,color:getComputedStyle(svg.firstChild).fill}
+  })
+  assert.ok(square&&color==='rgb(0, 0, 0)','Scanners need a square code with dark squares')
+  const secret=(await page.innerText('#codeKey')).replace(/\s/g,'')
+  await page.fill('#codeDigits',codeAt(secret,stepAt(Date.now())))
+  await page.click('#codeForm button')
+  await page.waitForSelector('#codeOff')
+  await logout()
+  for(const [width,height] of [[320,680],[390,844]]){
+    await page.setViewportSize({width,height})
+    await page.click('main .login')
+    await page.click('#useCode')
+    assert.ok(await page.locator('#login').evaluate(d=>d.scrollWidth<=d.clientWidth&&d.getBoundingClientRect().bottom<=innerHeight))
+    await page.click('#back')
+    assert.ok(await page.isVisible('#passkey'))
+    await page.keyboard.press('Escape')
+  }
+  await page.click('main .login')
+  await page.click('#useCode')
+  await page.fill('#account','JAY_')
+  await page.fill('#digits','000000')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(()=>document.getElementById('error').textContent.includes('didn’t match'))
+  await page.fill('#digits',codeAt(secret,stepAt(Date.now())+1))
+  await page.keyboard.press('Enter')
+  await page.waitForURL(dashboard)
+  await page.setViewportSize({width:1350,height:990})
+  await account()
   await page.fill('#handle','Guest')
   await page.click('#addMember button')
   await page.waitForSelector('[data-revoke]')
@@ -108,6 +140,15 @@ export async function signIn(page,app){
   await page.click('#passkey')
   await page.waitForURL(dashboard)
   await account()
+  assert.ok(await page.isVisible('#codeOff'))
+  // A recovery link replaces every other way in, including codes.
+  await page.goto(app.setup('--recover'))
+  await page.fill('#name','Replacement device')
+  await page.click('#setup button')
+  await page.waitForURL(dashboard)
+  await account()
+  assert.ok(await page.isVisible('#codeOn'))
+  assert.doesNotMatch(await page.innerText('.account-panel'),/Owner device/)
   await page.click('#close')
-  console.log('Owner setup, passkey login, GitHub fixture, separate saves and revocation passed')
+  console.log('Owner setup, passkey, code and GitHub login, separate saves, revocation and recovery passed')
 }

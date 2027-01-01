@@ -1,7 +1,8 @@
 'use strict'
 const el=id=>document.getElementById(id)
 const dialog=el('login')
-const github=document.documentElement.dataset.github==='true'
+const {dataset}=document.documentElement
+const github=dataset.github==='true',codes=dataset.codes==='true'
 const setup=location.pathname==='/setup'?location.hash.slice(1):''
 const login=new URLSearchParams(location.search).get('login')
 const notices={
@@ -13,13 +14,20 @@ const notices={
 // An alert opened while signed out still leads to its car after signing in.
 if(location.hash.startsWith('#car='))sessionStorage.setItem('carfinder-link',location.hash)
 if(location.hash||location.search||location.pathname==='/setup')history.replaceState(null,'','/')
-function openLogin(message=''){
-  el('title').textContent='Log in to Car Finder'
-  el('choices').hidden=false
-  el('setup').hidden=true
+function show(view,title,hint){
+  for(const id of ['choices','code','setup'])el(id).hidden=id!==view
+  el('title').textContent=title
+  el('hint').textContent=hint
+  el('error').textContent=''
+}
+function choose(){
   el('github').hidden=!github
+  el('useCode').hidden=!codes
+  show('choices','Log in to Car Finder',github?'Access is by invitation. Use GitHub the first time, then add a passkey in Account.':'Use a passkey registered for this site. First time here? The owner can create a private setup link from the server terminal.')
+}
+function openLogin(message=''){
+  choose()
   el('error').textContent=message
-  el('hint').textContent=github?'Access is by invitation. Use GitHub the first time, then add a passkey in Account.':'Use a passkey registered for this site. First time here? The owner can create a private setup link from the server terminal.'
   dialog.showModal()
   el('passkey').focus()
 }
@@ -38,20 +46,27 @@ async function run(action){
       const {url}=await authRequest('github')
       location.assign(url)
     }else{
-      await usePasskey(action,el('name').value,action==='register'?setup:undefined)
+      if(action==='code')await authRequest('code',{name:el('account').value,code:el('digits').value})
+      else await usePasskey(action,el('name').value,action==='register'?setup:undefined)
       location.replace('/dashboard')
     }
-  }catch(error){el('error').textContent=error.message}
+  }catch(error){
+    el('error').textContent=error.message
+    if(action==='code'){el('digits').value='';el('digits').focus()}
+  }
   finally{for(const b of controls)b.disabled=false}
 }
 el('passkey').onclick=()=>run('login')
 el('github').onclick=()=>run('github')
 el('setup').onsubmit=e=>{e.preventDefault();run('register')}
+el('code').onsubmit=e=>{e.preventDefault();run('code')}
+el('useCode').onclick=()=>{
+  show('code','Log in with a code','Your account name is next to the code in your authenticator app.')
+  el('account').focus()
+}
+el('back').onclick=()=>{choose();el('passkey').focus()}
 if(setup){
-  el('choices').hidden=true
-  el('setup').hidden=false
-  el('title').textContent='Set up your passkey'
-  el('hint').textContent='Create your owner passkey on this device. This link works once.'
+  show('setup','Set up your passkey','Create your owner passkey on this device. This link works once.')
   dialog.showModal()
   el('name').focus()
 }else if(login)openLogin(Object.hasOwn(notices,login)?notices[login]:'')

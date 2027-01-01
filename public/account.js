@@ -17,6 +17,18 @@
     $('accountMessage').className=error?'danger':''
     $('accountMessage').textContent=message
   }
+  function codeSection({code,username},inactive){
+    if(!code)return '<p class="sub">A backup for when you don’t have your passkey. You log in with your name and a 6-digit code from an authenticator app.</p>'+
+      '<button id="codeOn"'+inactive+'>Set up code login</button>'
+    return '<p class="sub">Log in as <strong>'+esc(username)+'</strong> with the code from your authenticator app.</p>'+
+      (code.paused>Date.now()?'<p class="warn">Paused until '+new Date(code.paused).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})+' after too many wrong codes.</p>':'')+
+      '<div class="item"><div><strong>Authenticator app</strong><div class="sub">Added '+day(code.created)+(code.lastUsed?' · Last used '+day(code.lastUsed):'')+'</div></div>'+
+      '<button class="danger" id="codeOff"'+inactive+'>Turn off</button></div>'
+  }
+  const codeSetup=({secret,link,qr})=>'<p class="sub">Scan this with your authenticator app, then enter the code it shows. Pick a different app from the one that keeps your passkey, so you can’t lose both at once.</p>'+
+    '<svg class="qr" viewBox="0 0 '+qr.size+' '+qr.size+'" shape-rendering="crispEdges" role="img" aria-label="QR code for your authenticator app"><path d="'+esc(qr.path)+'"/></svg>'+
+    '<p class="sub"><a href="'+esc(link)+'">Open it on this device</a> or type this key into the app:<br><code id="codeKey">'+esc(secret.match(/.{4}/g).join(' '))+'</code></p>'+
+    '<form id="codeForm"><label>6-digit code<input required maxlength="7" id="codeDigits" inputmode="numeric" pattern="\\d{3} ?\\d{3}" title="Six digits" autocomplete="one-time-code"></label><button class="primary">Turn on</button></form>'
   async function showAccount(notice=''){
     modal('Account','<div class="account-panel"><p id="accountMessage" role="status">Loading…</p></div>')
     const root=$('accountMessage').parentNode
@@ -38,6 +50,7 @@
       (!info.recent?'<p class="warn">For security, log out and sign in again to make changes.</p>':'')+
       '<section><h3>Your passkeys</h3><p class="sub">Use a passkey to sign in on your device. Removing it ends its sessions.</p>'+keyList+
       '<form id="createKey"><label>Passkey name<input required maxlength="60" id="keyName" placeholder="Personal phone"'+inactive+'></label><button class="primary"'+inactive+'>Add passkey</button></form></section>'+
+      '<section id="codes"><h3>Code login</h3><div>'+codeSection(info,inactive)+'</div></section>'+
       (info.owner?'<section><h3>Manage access</h3><p class="sub">Members share the tracker, title checks and search quota. Each account keeps its own saved cars.</p>'+
       (members||'<p class="sub">Only you have access.</p>')+
       (info.githubEnabled?'<form id="addMember"><label>GitHub username<input id="handle" required maxlength="40" placeholder="@username" autocomplete="off" autocapitalize="none"'+inactive+'></label><button class="primary"'+inactive+'>Grant access</button></form>':
@@ -61,6 +74,24 @@
     $('createKey').onsubmit=e=>{
       e.preventDefault()
       run(e.submitter,()=>usePasskey('register',$('keyName').value),'Passkey added.')
+    }
+    if($('codeOn'))$('codeOn').onclick=async e=>{
+      e.target.disabled=true
+      try{
+        const setup=await authRequest('code/options')
+        if(!root.isConnected)return
+        report('')
+        $('codes').lastElementChild.innerHTML=codeSetup(setup)
+        $('codeForm').onsubmit=e=>{
+          e.preventDefault()
+          run(e.submitter,()=>authRequest('code/verify',{code:$('codeDigits').value}),'Code login is on.')
+        }
+        $('codeDigits').focus({preventScroll:true})
+      }catch(error){e.target.disabled=false;report(error.message)}
+    }
+    if($('codeOff'))$('codeOff').onclick=e=>{
+      if(confirm('Turn off code login and log out other devices that used it?'))
+        run(e.target,()=>authRequest('code/remove'),'Code login is off.')
     }
     if($('addMember'))$('addMember').onsubmit=e=>{
       e.preventDefault()
