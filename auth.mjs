@@ -1,7 +1,7 @@
 import { generateRegistrationOptions, generateAuthenticationOptions,
   verifyRegistrationResponse, verifyAuthenticationResponse } from '@simplewebauthn/server'
 import { digest, nonce, findGithubUser } from './github.mjs'
-import { sessionSeconds } from './accounts.mjs'
+import { appSeconds, sessionSeconds } from './accounts.mjs'
 import { digits, matchStep, newSecret, qr, setupLink } from './codes.mjs'
 
 export async function readJSON(req){
@@ -60,6 +60,13 @@ export function createAuth(origin,accounts,github){
   }
   const current=req=>accounts.session(get(req,'session'),origin)
   const recent=user=>user && Date.now()-user.created<15*60000
+  // Opening the installed app starts its 30 days over, at most once a day.
+  function renew(req,res,user){
+    if(!user.app||user.expires-Date.now()>(appSeconds-86400)*1000)return
+    const token=get(req,'session')
+    accounts.renew(token)
+    cookie(res,'session',token,appSeconds)
+  }
   async function handle(req,res,send){
     const url=new URL(req.url,origin)
     const path=url.pathname
@@ -67,7 +74,7 @@ export function createAuth(origin,accounts,github){
     const user=current(req)
     const fail=(code,error)=>send(code,{error})
     const redirect=to=>{res.setHeader('Location',to);send(303,{})}
-    const signIn=(id,credential,byCode)=>cookie(res,'session',accounts.issue(id,origin,credential,token,byCode),sessionSeconds)
+    const signIn=(id,how)=>cookie(res,'session',accounts.issue(id,origin,{...how,previous:token}),how.app?appSeconds:sessionSeconds)
     if(req.method==='GET'&&path==='/auth/github/callback'){
       const flow=finish(req,res,'github')
       const code=url.searchParams.get('code')
@@ -77,7 +84,7 @@ export function createAuth(origin,accounts,github){
         const {id,login}=await github.identify(code,flow.verifier)
         const member=accounts.githubAccount(id,login)
         if(!member)return redirect('/?login=denied')
-        signIn(member.id)
+        signIn(member.id,{app:flow.app})
         return redirect('/dashboard')
       }catch{return redirect('/?login=failed')}
     }
@@ -85,10 +92,11 @@ export function createAuth(origin,accounts,github){
     if(req.headers.origin!==origin||req.headers['x-car-finder']!=='auth')return fail(403,'Untrusted request')
     let body
     try{body=await readJSON(req)}catch{return fail(400,'Invalid request')}
+    const app=body.app===true
     if(path==='/auth/github'){
       if(!githubEnabled)return fail(503,'GitHub login is not configured yet.')
       const {url,state,verifier}=github.start()
-      begin(res,'github',{state,verifier})
+      begin(res,'github',{state,verifier,app})
       return send(200,{url})
     }
     if(path==='/auth/logout'){
@@ -113,7 +121,7 @@ export function createAuth(origin,accounts,github){
       let result
       try{result=await verifyAuthenticationResponse({...verify(flow),credential:key})}catch{return invalid()}
       if(!result.verified||!accounts.useKey(key,result.authenticationInfo.newCounter))return invalid()
-      signIn(key.account,key.id)
+      signIn(key.account,{credential:key.id,app})
       return send(200,{ok:true})
     }
     if(path==='/auth/code'){
@@ -126,7 +134,7 @@ export function createAuth(origin,accounts,github){
         return fail(429,'Too many wrong codes. Try again in '+(minutes>90?Math.ceil(minutes/60)+' hours':minutes+(minutes===1?' minute':' minutes'))+' or log in another way.')
       }
       if(!ok)return fail(403,'That name and code didn’t match. Each code works once, so wait for a new one and try again.')
-      signIn(member.id,null,true)
+      signIn(member.id,{byCode:true,app})
       return send(200,{ok:true})
     }
     const stale=()=>fail(403,'Log out and sign in again to manage access, passkeys or codes.')
@@ -163,12 +171,12 @@ export function createAuth(origin,accounts,github){
       }catch{return invalid()}
       if(accounts.credential(key.id))return fail(409,'That passkey is already registered.')
       if(!accounts.register(flow.id,key,name||'Passkey',token,origin,flow.setupHash))return expired()
-      if(flow.setupHash)signIn(flow.id,key.id)
+      if(flow.setupHash)signIn(flow.id,{credential:key.id,app})
       return send(200,{ok:true})
     }
     if(!user)return fail(401,'Sign in required')
     if(path==='/auth/account')return send(200,{
-      ...profile(user),githubEnabled,recent:recent(user),
+      ...profile(user),githubEnabled,recent:recent(user),app:!!user.app,
       keys:accounts.keys(user.id).map(key=>({...key,current:key.id===user.credential})),
       code:accounts.code(user.id)||null,
       members:user.owner?accounts.members():undefined
@@ -218,5 +226,5 @@ export function createAuth(origin,accounts,github){
     }
     fail(404,'Unknown action')
   }
-  return {current,handle,githubEnabled,profile}
+  return {current,handle,renew,githubEnabled,profile}
 }

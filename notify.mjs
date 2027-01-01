@@ -85,11 +85,18 @@ export async function post(webhook,message,request=fetch,pause=ms=>new Promise(r
   }
 }
 
+// What happened since the last message: everything to remember, and the part worth sending, most urgent first.
+const order=['drop','best','check','gone']
+export function briefing(rows,store,saved=[]){
+  const seen=store.notices(),events=news(rows,seen,saved)
+  return {seen,events,loud:events.filter(e=>!e.quiet).sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind)),
+    remember:list=>store.remember(list.map(({key,row,kind,low=row.price})=>({key,kind:kind==='drop'?seen.get(key).kind:kind,
+      price:Math.min(low,seen.get(key)?.price??Infinity)})))}
+}
+
 // Announce, then remember. A failed message stays unremembered and goes out after the next scan.
 export async function announce({webhook,origin,rows,store,saved=[],send=message=>post(webhook,message)}){
-  const seen=store.notices(),events=news(rows,seen,saved)
-  const remember=list=>store.remember(list.map(({key,row,kind,low=row.price})=>({key,kind:kind==='drop'?seen.get(key).kind:kind,
-    price:Math.min(low,seen.get(key)?.price??Infinity)})))
+  const {seen,events,loud,remember}=briefing(rows,store,saved)
   if(!seen.has('connected')){
     const best=events.filter(e=>e.kind==='best')
     await send({content:'Car Finder is connected. It is watching '+best.length+' best matches and '+events.filter(e=>e.kind==='check').length+
@@ -100,7 +107,6 @@ export async function announce({webhook,origin,rows,store,saved=[],send=message=
     return 1
   }
   remember(events.filter(e=>e.quiet))
-  const order=['drop','best','check','gone'],loud=events.filter(e=>!e.quiet).sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind))
   // Many at once usually means a source came back. Show the first ten and link to the rest.
   const shown=loud.slice(0,10),rest=loud.slice(10)
   for(let i=0;i<shown.length;i+=5){

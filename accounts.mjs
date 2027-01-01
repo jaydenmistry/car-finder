@@ -6,6 +6,8 @@ import { dated } from './alerts.mjs'
 import { matchStep } from './codes.mjs'
 
 export const sessionSeconds=7*24*60*60
+// The installed app stays signed in for 30 days after it was last opened.
+export const appSeconds=30*24*60*60
 export const setupMinutes=15
 // Every fifth wrong code in a row pauses code login. The pause doubles each time, up to a day.
 const pause=misses=>misses%5?0:Math.min(15*2**(misses/5-1),1440)*60000
@@ -45,6 +47,20 @@ export function openAccounts(ownerID){
     );
     CREATE TABLE IF NOT EXISTS code_sessions(
       hash TEXT PRIMARY KEY REFERENCES sessions(hash) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS app_sessions(
+      hash TEXT PRIMARY KEY REFERENCES sessions(hash) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS push_key(
+      id INTEGER PRIMARY KEY CHECK(id=1), jwk TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS devices(
+      endpoint TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      p256dh TEXT NOT NULL, auth TEXT NOT NULL, created INTEGER NOT NULL, unseen INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS heard(
+      account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, key TEXT NOT NULL,
+      kind TEXT NOT NULL, price INTEGER NOT NULL, PRIMARY KEY(account,key)
     );
     CREATE TABLE IF NOT EXISTS reviews(
       vehicle TEXT PRIMARY KEY, facts TEXT NOT NULL, updated INTEGER NOT NULL
@@ -89,8 +105,9 @@ export function openAccounts(ownerID){
   const owner=ownerID && one('SELECT * FROM accounts WHERE owner=1')
   const account=id=>one('SELECT * FROM accounts WHERE id=?',id)
   const keys=id=>all('SELECT id,name,created,lastUsed FROM credentials WHERE account=? ORDER BY created',id)
-  const session=(token,origin)=>token && owner && one(`SELECT a.*,s.created,s.credential FROM sessions s
-    JOIN accounts a ON a.id=s.account WHERE hash=? AND expires>? AND origin=?`,digest(token),Date.now(),origin)
+  const session=(token,origin)=>token && owner && one(`SELECT a.*,s.created,s.credential,s.expires,
+    EXISTS(SELECT 1 FROM app_sessions WHERE hash=s.hash) AS app FROM sessions s
+    JOIN accounts a ON a.id=s.account WHERE s.hash=? AND expires>? AND origin=?`,digest(token),Date.now(),origin)
   const setupAccount=(hash,origin)=>owner && one(
     'SELECT account FROM setup WHERE hash=? AND expires>? AND origin=?',hash,Date.now(),origin)?.account
   return {
@@ -163,13 +180,15 @@ export function openAccounts(ownerID){
       if(!owner)return
       return one('UPDATE accounts SET login=? WHERE github=? RETURNING *',login,github)
     },
-    issue(id,origin,credential=null,previous,byCode=false){
+    issue(id,origin,{credential=null,previous,byCode,app}={}){
       const token=nonce(), now=Date.now()
       run('DELETE FROM sessions WHERE expires<=? OR hash=?',now,digest(previous||''))
-      run('INSERT INTO sessions VALUES(?,?,?,?,?,?)',digest(token),id,now,now+sessionSeconds*1000,origin,credential)
+      run('INSERT INTO sessions VALUES(?,?,?,?,?,?)',digest(token),id,now,now+(app?appSeconds:sessionSeconds)*1000,origin,credential)
       if(byCode)run('INSERT INTO code_sessions VALUES(?)',digest(token))
+      if(app)run('INSERT INTO app_sessions VALUES(?)',digest(token))
       return token
     },
+    renew:token=>run('UPDATE sessions SET expires=? WHERE hash=?',Date.now()+appSeconds*1000,digest(token)),
     logout:token=>run('DELETE FROM sessions WHERE hash=?',digest(token)),
     makeLink(origin,recover=false){
       if(!owner)throw Error('Set CAR_FINDER_OWNER_ID first')
@@ -220,6 +239,26 @@ export function openAccounts(ownerID){
         run('DELETE FROM sessions WHERE account=? AND hash<>? AND hash IN (SELECT hash FROM code_sessions)',id,digest(token))
         return run('DELETE FROM codes WHERE account=?',id).changes
       })
-    }
+    },
+    pushKey(create){
+      const stored=one('SELECT jwk FROM push_key')
+      if(stored)return JSON.parse(stored.jwk)
+      const key=create()
+      run('INSERT INTO push_key VALUES(1,?)',JSON.stringify(key))
+      return key
+    },
+    listeners:()=>all('SELECT DISTINCT account AS id FROM devices'),
+    devices:id=>all('SELECT * FROM devices WHERE account=? ORDER BY created',id),
+    addDevice(id,{endpoint,p256dh,auth}){
+      run('INSERT OR REPLACE INTO devices(endpoint,account,p256dh,auth,created) VALUES(?,?,?,?,?)',endpoint,id,p256dh,auth,Date.now())
+      run('DELETE FROM devices WHERE account=? AND endpoint NOT IN (SELECT endpoint FROM devices WHERE account=? ORDER BY created DESC LIMIT 10)',id,id)
+    },
+    dropDevice:(endpoint,id)=>run('DELETE FROM devices WHERE endpoint=? AND account=coalesce(?,account)',endpoint,id??null).changes,
+    unseen:(endpoint,count,id)=>run('UPDATE devices SET unseen=? WHERE endpoint=? AND account=coalesce(?,account)',count,endpoint,id??null).changes,
+    // What each person's phones have already been told.
+    heard:id=>({
+      notices:()=>new Map(all('SELECT key,kind,price FROM heard WHERE account=?',id).map(r=>[r.key,r])),
+      remember:list=>transaction(()=>{for(const {key,kind,price} of list)run('INSERT OR REPLACE INTO heard VALUES(?,?,?,?)',id,key,kind,price)})
+    })
   }
 }

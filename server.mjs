@@ -1,5 +1,7 @@
 import { ownerBatch } from './marketcheck.mjs'
 import { announce,discordWebhook,hostedRows,post } from './notify.mjs'
+import { createPush } from './push.mjs'
+import { installTags,manifest } from './app.mjs'
 import { parseAlerts,webhookAllowed } from './alerts.mjs'
 import { vehicleKey,titleRisk } from './ranking.mjs'
 import { files } from './paths.mjs'
@@ -38,6 +40,7 @@ let discordState=discord?'waiting for the first scan':'off'
 await build()
 const accounts=openAccounts(process.env.CAR_FINDER_OWNER_ID?.trim())
 const auth=createAuth(origin,accounts,github)
+const push=createPush(origin,accounts)
 if(!accounts.owner)console.warn('Set CAR_FINDER_OWNER_ID to enable sign-in.')
 const assets=new Map()
 for(const [route,file,type] of [
@@ -46,11 +49,15 @@ for(const [route,file,type] of [
   ['/home.js','public/home.js','text/javascript'],
   ['/account.js','public/account.js','text/javascript'],
   ['/auth.js','public/auth.js','text/javascript'],
+  ['/app.js','public/app.js','text/javascript'],
+  ['/sw.js','public/sw.js','text/javascript'],
   ['/lexus.webp','public/lexus.webp','image/webp'],
   ['/mark.svg','public/mark.svg','image/svg+xml'],
   ['/regular.woff2','public/inter-tight-latin-wght-normal.woff2','font/woff2'],
   ['/italic.woff2','public/inter-tight-latin-wght-italic.woff2','font/woff2']
 ])assets.set(route,{data:await readFile(file),type})
+for(const file of await readdir('public/app'))assets.set('/'+file,{data:await readFile('public/app/'+file),type:file.endsWith('png')?'image/png':'image/jpeg'})
+assets.set('/app.webmanifest',{data:Buffer.from(JSON.stringify(manifest)),type:'application/manifest+json'})
 // A proxy or browser can hold a script for hours. A new address per release keeps scripts and pages in step.
 // It covers the server code too, so the home page shows which version a host is running.
 const code=(await readdir('.')).filter(name=>name.endsWith('.mjs')&&!name.includes('test')).sort()
@@ -58,16 +65,23 @@ const release='?v='+digest(Buffer.concat([...await Promise.all([...code,'home.ht
   ...[...assets.values()].map(asset=>asset.data)])).slice(0,12)
 const stamped=html=>html.replace(/(src|href)="(\/[\w.]+\.(?:js|css))"/g,(_,name,path)=>name+'="'+path+release+'"')
 const home=stamped(await readFile('home.html','utf8'))
-const accountScripts=stamped('<script src="/webauthn.js"></script><script src="/auth.js"></script><script defer src="/account.js"></script>')
+const accountScripts=stamped('<script src="/webauthn.js"></script><script src="/auth.js"></script><script defer src="/account.js"></script><script defer src="/app.js"></script>')
+// Both pages can be installed. The styles and the check for the installed app are inline, so the launch screen is the first thing drawn.
+const appStyle='<style>'+await readFile('public/launch.css','utf8')+await readFile('public/app.css','utf8')+'</style>',appCheck=await readFile('public/launch.js','utf8')
+const launchScreen=await readFile('public/launch.html','utf8')
+const installable=(html,scriptNonce)=>html.replace('<!--APP-->',()=>installTags+appStyle+'<script nonce="'+scriptNonce+'">'+appCheck+'</script>')
+  // The headlights come on while the rest of the page is still loading.
+  .replace('<!--LAUNCH-->',()=>launchScreen+'<script nonce="'+scriptNonce+'">const headlights=installed&&!document.documentElement.classList.contains("opened")?lights():null</script>')
 const photos=new Map(JSON.parse(await readFile('review.json','utf8')).filter(r=>r.file).map(r=>['/'+r.file,r.file]))
 const initial=await readOr(files.tracking,{})
 lastAttempt=Date.parse(initial.updated)||0
 
 // One message at a time, so a scan and an email import cannot announce the same car twice.
 let messages=Promise.resolve()
+const listed=async()=>hostedRows((await snapshot()).rows,accounts.shared())
 function tell(warning){
-  if(!discord||!accounts.owner)return
-  messages=messages.then(async()=>{
+  if(!accounts.owner)return
+  if(discord)messages=messages.then(async()=>{
     if(warning)return post(discord,{content:warning})
     const {rows,updated}=await snapshot()
     if(!updated)return
@@ -76,6 +90,12 @@ function tell(warning){
     discordState='on'
     if(sent)console.log('Discord alerts sent',sent)
   }).catch(error=>{discordState='failing';console.error('Discord alert failed.',error.message)})
+  messages=messages.then(async()=>{
+    if(!accounts.listeners().length)return
+    if(warning)return push.send(accounts.owner.id,[{title:'Scans are failing',body:warning,navigate:origin+'/dashboard',tag:'scans'}],[0])
+    const sent=await push.announce(await listed())
+    if(sent)console.log('Phone alerts sent',sent)
+  }).catch(error=>console.error('Phone alert failed.',error.message))
 }
 
 function check(){
@@ -96,7 +116,7 @@ function check(){
 const server=createServer(async (req,res)=>{
   const scriptNonce=nonce()
   const send=(code,body,type='application/json')=>{
-    res.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' 'nonce-${scriptNonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
+    res.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' 'nonce-${scriptNonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
     const text=type==='application/json'?JSON.stringify(body):body
     const zip=text.length>2000&&/\bgzip\b/.test(req.headers['accept-encoding']||'')
     res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',...(zip?{'Content-Encoding':'gzip'}:{}),
@@ -134,14 +154,15 @@ const server=createServer(async (req,res)=>{
     const redirect=to=>{res.setHeader('Location',to);send(303,{})}
     if(req.method==='GET'&&['/','/setup'].includes(path)){
       if(user&&path==='/')return redirect('/dashboard')
-      return send(200,home.replace('data-github=""','data-github="'+auth.githubEnabled+'"')
-        .replace('data-codes=""','data-codes="'+(accounts.withCodes().length>0)+'"'),'text/html')
+      return send(200,installable(home.replace('data-github=""','data-github="'+auth.githubEnabled+'"')
+        .replace('data-codes=""','data-codes="'+(accounts.withCodes().length>0)+'"'),scriptNonce),'text/html')
     }
     const dashboard=['/dashboard','/index.html'].includes(path)
     if(!user){
       if(dashboard&&req.method==='GET')return redirect('/?login=required')
       return send(401,{error:'Sign in required'})
     }
+    auth.renew(req,res,user)
     if(req.method==='GET'&&path==='/shared')return send(200,{...accounts.shared(),version:accounts.sharedVersion()})
     if(path==='/checks'&&req.method==='POST'){
       if(req.headers.origin!==origin||req.headers['x-car-finder']!=='checks')return send(403,{})
@@ -163,6 +184,23 @@ const server=createServer(async (req,res)=>{
       try{lists=savedLists(await readJSON(req))}catch{return send(400,{})}
       const updated=accounts.storeSaves(user.id,lists.data,lists.expected)
       return updated?send(200,{updated}):send(409,accounts.saves(user.id))
+    }
+    if(path.startsWith('/push/')&&req.method==='POST'){
+      if(req.headers.origin!==origin||req.headers['x-car-finder']!=='push')return send(403,{})
+      let body
+      try{body=await readJSON(req)}catch{return send(400,{})}
+      const endpoint=String(body.endpoint)
+      if(path==='/push/add'){
+        try{return await push.add(user.id,body,await listed(),body.quiet===true)?send(200,{on:true}):send(400,{error:'This browser’s alerts are not supported.'})}
+        catch(error){
+          console.error('Phone alert failed.',error.message)
+          return send(502,{error:'Alerts are set up, but the first one didn’t go through. Turn them off and on again. ('+(error.message.match(/HTTP \d+/)?.[0]||'No answer')+')'})
+        }
+      }
+      if(path==='/push/remove'){accounts.dropDevice(endpoint,user.id);return send(200,{on:false})}
+      // Opening the app clears the count on its icon.
+      if(path==='/push/seen')return send(200,{on:!!accounts.unseen(endpoint,0,user.id)})
+      return send(404,{})
     }
     if(req.method==='GET'&&photos.has(path)){
       const data=await readFile(photos.get(path))
@@ -194,7 +232,7 @@ const server=createServer(async (req,res)=>{
     if(req.method!=='GET')return send(405,{})
     if(dashboard){
       const profile=JSON.stringify(auth.profile(user)).replaceAll('<','\\u003c')
-      const html=(await readFile(files.dashboard,'utf8'))
+      const html=installable(await readFile(files.dashboard,'utf8'),scriptNonce)
         .replace('<script>',()=>accountScripts+'<script nonce="'+scriptNonce+'">')
         .replace('/*ACCOUNT*/null',()=>profile)
       return send(200,html,'text/html')
@@ -202,7 +240,7 @@ const server=createServer(async (req,res)=>{
     if(req.url==='/data')return send(200,await snapshot())
     if(req.url==='/status'){
       const state=await readOr(files.tracking,{})
-      return send(200,{busy,failed,ownerSearch:!!apiKey,usage:usage(),shared:accounts.sharedVersion(),saves:accounts.saves(user.id).updated,discord:discordState,alertsEnabled:alertToken?.length>=32,account:user.id,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
+      return send(200,{busy,failed,ownerSearch:!!apiKey,usage:usage(),shared:accounts.sharedVersion(),saves:accounts.saves(user.id).updated,discord:discordState,pushKey:push.key(),alertsEnabled:alertToken?.length>=32,account:user.id,updated:state.updated,next:lastAttempt+hour,ready:lastAttempt+60000})
     }
     send(404,{})
   }catch{console.error('Request failed');send(503,{error:'Unable to complete this request.'})}

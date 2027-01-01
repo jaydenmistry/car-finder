@@ -7,6 +7,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { site } from './tests/site.mjs'
 import { appOrigin } from './accounts.mjs'
 import { codeAt, stepAt } from './codes.mjs'
+import { launchPicture, screens } from './app.mjs'
+import { phone } from './tests/phone.mjs'
 import { workerEnv } from './worker-env.mjs'
 
 const host='cars.example.com'
@@ -29,8 +31,8 @@ async function fixture(t,settings={}){
     })
   }
   const auth=(action,cookie='',body={})=>call('/auth/'+action,{cookie,origin,'x-car-finder':'auth'},body)
-  async function github(role){
-    const start=await auth('github')
+  async function github(role,app){
+    const start=await auth('github','',{app})
     const url=new URL(JSON.parse(start.body).url)
     const query=url.searchParams
     assert.equal(url.origin,'https://github.com')
@@ -403,7 +405,7 @@ test('the hosted page is compressed, links its photos and names the release of e
   const page=await call('/dashboard',{cookie})
   const scripts=html=>[...html.matchAll(/(?:src|href)="(\/[\w.]+\.(?:js|css)[^"]*)"/g)].map(m=>m[1])
   const addresses=[...scripts((await call('/')).body),...scripts(page.body)]
-  assert.equal(addresses.length,7)
+  assert.equal(addresses.length,8)
   for(const address of addresses){
     assert.match(address,/\?v=[\w-]{12}$/)
     assert.match((await call(address)).headers['cache-control'],/immutable/)
@@ -416,6 +418,95 @@ test('the hosted page is compressed, links its photos and names the release of e
   const response=await fetch('http://127.0.0.1:'+app.port+'/healthz')
   assert.equal(response.headers.get('content-encoding'),null)
   assert.equal((await call('/data',{cookie,'accept-encoding':'gzip'})).headers['content-encoding'],'gzip')
+})
+
+test('both pages can be installed, and every iPhone gets a launch picture of its exact size',async t=>{
+  const {call,github}=await fixture(t)
+  const {cookie}=await github('owner')
+  for(const page of [await call('/'),await call('/dashboard',{cookie})]){
+    const policy=page.headers['content-security-policy'],nonce=policy.match(/'nonce-([\w-]+)'/)[1]
+    assert.match(policy,/manifest-src 'self'; worker-src 'self'/)
+    assert.match(page.body,/<link rel="manifest" href="\/app\.webmanifest"><link rel="apple-touch-icon" href="\/icon-180\.png">/)
+    assert.match(page.body,/status-bar-style" content="black"/)
+    assert.equal(page.body.match(/<div id="launch"/g).length,1)
+    for(const [tag] of page.body.matchAll(/<script(?! (?:defer )?src=)[^>]*>/g))assert.equal(tag,'<script nonce="'+nonce+'">')
+    assert.equal(page.body.match(/apple-touch-startup-image/g).length,screens.length)
+  }
+  const manifest=JSON.parse((await call('/app.webmanifest')).body)
+  assert.deepEqual([manifest.start_url,manifest.scope,manifest.display],['/dashboard','/','standalone'])
+  for(const {src} of manifest.icons)assert.equal((await call(src)).headers['content-type'],'image/png')
+  for(const screen of screens){
+    const picture=await readFile(join('public/app',launchPicture(screen)))
+    const size=picture.indexOf(Buffer.from([0xff,0xc0]))+5
+    assert.deepEqual([picture.readUInt16BE(size+2),picture.readUInt16BE(size)],[screen[0]*screen[2],screen[1]*screen[2]])
+    assert.equal((await call('/'+launchPicture(screen))).headers['content-type'],'image/jpeg')
+  }
+  const worker=await call('/sw.js')
+  assert.match(worker.headers['content-type'],/javascript/)
+  assert.match(worker.headers['cache-control'],/must-revalidate/)
+})
+
+test('the installed app stays signed in for 30 days after each use, a browser for seven',async t=>{
+  const {app,call,auth,github}=await fixture(t)
+  const day=86400000,lasts=res=>Number(res.headers['set-cookie']?.find(x=>x.startsWith('__Host-cf-session='))?.match(/Max-Age=(\d+)/)[1])/86400
+  const phone=await github('owner',true),browser=await github('owner')
+  assert.deepEqual([lasts(phone),lasts(browser)],[30,7])
+  assert.equal(JSON.parse((await auth('account',phone.cookie)).body).app,true)
+  assert.equal((await call('/status',{cookie:phone.cookie})).headers['set-cookie'],undefined)
+  // Two days later the phone starts over and the browser keeps counting down.
+  database(app,'UPDATE sessions SET expires=expires-'+2*day)
+  const opened=await call('/dashboard',{cookie:phone.cookie})
+  assert.equal(lasts(opened),30)
+  assert.ok(phone.cookie.endsWith(opened.cookie))
+  assert.equal((await call('/status',{cookie:phone.cookie})).headers['set-cookie'],undefined)
+  assert.equal((await call('/status',{cookie:browser.cookie})).headers['set-cookie'],undefined)
+  database(app,'UPDATE sessions SET expires=expires-'+5*day)
+  assert.equal((await call('/data',{cookie:browser.cookie})).code,401)
+  assert.equal((await call('/data',{cookie:phone.cookie})).code,200)
+  database(app,'UPDATE sessions SET expires=expires-'+30*day)
+  assert.equal((await call('/data',{cookie:phone.cookie})).code,401)
+})
+
+test('a phone signs up for alerts, hears about new ads and forgets everything when it leaves',async t=>{
+  const token='fixture'.repeat(6),{app,call,auth,github}=await fixture(t,{CAR_FINDER_ALERT_TOKEN:token})
+  const mine=phone('mine'),{cookie}=await github('owner',true)
+  const push=(action,body,headers={})=>call('/push/'+action,{cookie,origin,'x-car-finder':'push',...headers},body)
+  const inbox=async count=>{
+    for(let i=0;i<50;i++){
+      const lines=(await readFile(join(app.dir,'push.log'),'utf8').catch(()=>'')).split('\n').filter(line=>line.includes('/mine"')).map(JSON.parse)
+      if(lines.length>=count)return lines.map(line=>mine.open(Buffer.from(line.body,'base64url')).notification)
+      await new Promise(resolve=>setTimeout(resolve,100))
+    }
+    throw Error('No alert arrived')
+  }
+  assert.match(JSON.parse((await call('/status',{cookie})).body).pushKey,/^B[\w-]{86}$/)
+  assert.equal((await push('add',mine.input,{cookie:''})).code,401)
+  assert.equal((await push('add',mine.input,{origin:'https://other.example.com'})).code,403)
+  assert.equal((await push('add',{...mine.input,endpoint:'https://127.0.0.1/a'})).code,400)
+  assert.match((await push('add',phone('broken').input)).body,/didn’t go through.*HTTP 403/)
+  await push('remove',phone('broken').input)
+  await app.restart()
+  assert.equal((await push('add',mine.input)).code,200)
+  const ad={url:'https://atlanta.craigslist.org/atl/cto/d/example/1234567890.html',name:'2017 Lexus IS 350 F Sport',price:11000,miles:64000,city:'Atlanta'}
+  await call('/hooks/alerts',{authorization:'Bearer '+token},{listings:[ad]})
+  const [hello,alert]=await inbox(2)
+  assert.deepEqual([hello.title,hello.app_badge],['Alerts are on','0'])
+  assert.deepEqual([alert.title,alert.app_badge],[ad.name,'1'])
+  assert.match(alert.body,/^Needs a check · \$11,000 · 64k mi/)
+  assert.equal(alert.navigate,origin+'/dashboard#car='+encodeURIComponent('ad:'+ad.url))
+  assert.equal(database(app,'SELECT unseen FROM devices').unseen,1)
+  assert.equal((await push('seen',mine.input)).body,'{"on":true}')
+  assert.equal(database(app,'SELECT unseen FROM devices').unseen,0)
+  assert.equal((await push('remove',mine.input)).body,'{"on":false}')
+  assert.equal((await push('seen',mine.input)).body,'{"on":false}')
+  // Removing a member removes their phones too.
+  await auth('invite',cookie,{login:'Guest'})
+  const member=await github('member',true)
+  assert.equal((await push('add',mine.input,{cookie:member.cookie})).code,200)
+  const [{id}]=JSON.parse((await auth('account',cookie)).body).members
+  await auth('remove',cookie,{id})
+  assert.equal(database(app,'SELECT count(*) AS left FROM devices').left,0)
+  assert.equal(database(app,'SELECT count(*) AS left FROM heard WHERE account NOT IN (SELECT id FROM accounts)').left,0)
 })
 
 test('discord hears about the connection once and about new owner ads right away',async t=>{

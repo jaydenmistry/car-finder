@@ -5,8 +5,9 @@
   "scripts": {
     "refresh": "node refresh.mjs",
     "build": "node build.mjs",
-    "test": "node --test codes.test.mjs finder.test.mjs watch.test.mjs cars.test.mjs ranking.test.mjs notify.test.mjs sources.test.mjs server.test.mjs",
-    "test:browser": "node browser-test.mjs && node browser-test.mjs --hosted",
+    "artwork": "node artwork.mjs",
+    "test": "node --test push.test.mjs codes.test.mjs finder.test.mjs watch.test.mjs cars.test.mjs ranking.test.mjs notify.test.mjs sources.test.mjs server.test.mjs",
+    "test:browser": "node browser-test.mjs && node browser-test.mjs --hosted && node tests/app-browser.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "setup": "node --env-file-if-exists=.env setup.mjs"
   },

@@ -27,6 +27,10 @@ globalThis.fetch=async (input,options)=>{
     appendFileSync(join(process.env.CAR_FINDER_DATA_DIR,'discord.log'),options.body+'\n')
     return new Response(null,{status:204})
   }
+  if(url.startsWith('https://web.push.apple.com/')){
+    appendFileSync(join(process.env.CAR_FINDER_DATA_DIR,'push.log'),JSON.stringify({url,body:Buffer.from(options.body).toString('base64url')})+'\n')
+    return new Response(null,{status:url.endsWith('/broken')?403:201})
+  }
   if(url.toLowerCase()==='https://api.github.com/users/guest')
     return Response.json({type:'User',...users.member})
   throw Error('Unexpected request')
