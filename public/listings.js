@@ -24,7 +24,7 @@ const paths={
 }
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'}
 const views={
- best:['Best matches','spark','At least 60 points with a clean title, strong trim or performance and no unresolved history flags. One documented minor accident costs four points.'],
+ best:['Best matches','spark','At least 60 points, or 68 for a car at $20,000 or more, with a clean title, strong trim or performance and no unresolved history flags. One documented minor accident costs four points.'],
  check:['Needs a check','shield','One confirmation away from Best matches. Check the title or the repair receipts, then record it on the car.'],
  all:['All listings','car','All current offers except owner ads awaiting title review. Flagged listings are labeled.'],
  fresh:['New this week','clock','Listed in the past seven days. Sites without a listing date count from the first time the tracker saw the car.'],
@@ -73,6 +73,8 @@ function priceHint(r){
  if(r.rating&&['GREAT','EXCELLENT','HIGH','FAIR'].includes(r.rating))return [r.rating[0]+r.rating.slice(1).toLowerCase()+' price',r.rating==='HIGH'?'warn':r.rating==='FAIR'?'muted':'good']
  return r.fresh?['New this week','good']:['','']
 }
+// Dealer fees can add $1,000 or more, so say whether the price already has them.
+const feeNote=r=>r.fees===0?'No extra dealer fees':r.fees>0?'Includes '+money(r.fees)+' in dealer fees':r.allIn?'May include dealer fees. Ask for a breakdown.':''
 function badge(r){
  const [label,tone]=priceHint(r)
  return label?'<span class="badge '+tone+'">'+esc(label)+'</span>':''
@@ -91,7 +93,7 @@ function card(r,i){
   '<span class="source">'+esc(r.source)+'</span></figure>'+pinButton(r,i)+
   '<div class="pad"><div class="identity"><h2><button class="open" data-open="'+i+'" aria-haspopup="dialog">'+esc(r.name)+'</button></h2>'+
   '<div class="meta"><span>'+icon('gauge')+num(r.miles)+' mi</span><span>'+icon('pin')+fmtCity(r)+'</span></div></div>'+
-  '<div class="ask"><strong>'+money(r.price)+'</strong>'+badge(r)+'</div>'+
+  '<div class="ask"><strong>'+money(r.price)+'</strong>'+(r.price>=maxPrice?'<small class="sub">with fees</small>':'')+badge(r)+'</div>'+
   '<div class="matchRow"><b>'+match.score+' <small>/ 100</small></b><span>'+match.verdict+'</span><span class="'+(dependable.points<10?'warn':dependable.points>=17?'good':'')+'" title="'+esc(dependable.label)+'">Reliability '+dependable.points+'/20</span></div>'+
   '<div class="foot">'+(todo?'<button class="todo" data-todo="'+i+'">'+icon('shield')+(todo==='title'?'Verify title':'Check repair receipts')+'</button>':
     '<span class="condition '+(caution||r.owner&&!r.verified?'warn':'')+'">'+icon(caution?'alert':r.clean?'shield':'info')+esc(condition)+'</span>')+

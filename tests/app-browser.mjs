@@ -172,6 +172,28 @@ try{
   assert.ok(sent.length&&!sent.join().includes('private-link'),'Only parts with a listing link leave the phone')
   await still()
 
+  // A CARFAX link fills in the car from its VIN. Pasting it again finds the car that is already there.
+  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:app.origin})
+  const vin='19UUB5F5XMA016123',carfax='https://www.carfax.com/vehicle/'+vin,form=name=>'#manual [name="'+name+'"]'
+  await page.tap('#add')
+  await page.fill(form('url'),carfax)
+  await page.waitForFunction(()=>/Filled in from the VIN: 2\.0L 4-cylinder turbo, 272 hp/.test(document.getElementById('vinNote').textContent))
+  assert.equal(await page.inputValue(form('car')),'2021 Acura TLX Technology A-Spec')
+  for(const [name,value] of [['cash','21000'],['odo','125653'],['town','Cumming'],['dist','14']])await page.fill(form(name),value)
+  await page.tap('#manual .primary')
+  await still()
+  await page.tap('#add')
+  await page.fill(form('url'),carfax)
+  await page.locator('#vinNote button').tap()
+  await page.waitForSelector('#vehicle[open]')
+  assert.match(await page.innerText('#specs'),/272 hp/)
+  await page.locator('.copyVin').tap()
+  await page.waitForFunction(()=>document.querySelector('.copyVin').textContent==='Copied')
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),vin)
+  await page.waitForFunction(vin=>document.querySelector('.copyVin').textContent===vin,vin)
+  await page.tap('#closeCar')
+  await still()
+
   // Without a connection the last list still opens. Logging out removes it.
   await page.waitForFunction(async()=>(await (await caches.open('pages')).keys()).length===1)
   await page.locator('#mainNav [data-nav="discover"]').tap()

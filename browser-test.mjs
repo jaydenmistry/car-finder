@@ -249,7 +249,7 @@ try {
   await selectTab('picks')
   await p.selectOption('#price','10000')
   assert.equal(await p.locator('article').count(),1)
-  await p.selectOption('#price','19999')
+  await p.selectOption('#price','99999')
   await p.selectOption('#sort','price')
   assert.match(await p.locator('article h2').first().innerText(),/WRX/)
   await p.click('#search')

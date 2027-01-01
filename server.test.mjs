@@ -305,7 +305,7 @@ test('owner searches use a coarse location, discard private fields and keep list
     assert.equal(url.pathname,'/v2/search/car/fsbo/active')
     assert.equal(url.searchParams.get('api_key'),key)
     assert.equal(options.redirect,'error')
-    return {ok:true,json:async()=>({listings:[listing,...[{price:20100},{miles:152000},{seller_type:'dealer'},
+    return {ok:true,json:async()=>({listings:[listing,...[{price:22100},{miles:152000},{seller_type:'dealer'},
       {vdp_url:'javascript:alert(1)'},{vdp_url:'https://example.org/'+key},{dealer:{city:'Macon',state:'GA'}}]
       .map((change,i)=>({...listing,vdp_url:'https://www.example.org/ad/'+i,...change}))]})}
   })
@@ -443,7 +443,7 @@ test('both pages can be installed, and every iPhone gets a launch picture of its
   }
   const worker=await call('/sw.js')
   assert.match(worker.headers['content-type'],/javascript/)
-  assert.match(worker.headers['cache-control'],/must-revalidate/)
+  assert.equal(worker.headers['cache-control'],'private, no-cache')
 })
 
 test('the installed app stays signed in for 30 days after each use, a browser for seven',async t=>{
@@ -507,6 +507,21 @@ test('a phone signs up for alerts, hears about new ads and forgets everything wh
   await auth('remove',cookie,{id})
   assert.equal(database(app,'SELECT count(*) AS left FROM devices').left,0)
   assert.equal(database(app,'SELECT count(*) AS left FROM heard WHERE account NOT IN (SELECT id FROM accounts)').left,0)
+})
+
+test('a VIN fills in a car for signed-in people only, and its specs are saved with the ad',async t=>{
+  const {call,github}=await fixture(t),vin='19UUB5F5XMA016123'
+  const {cookie}=await github('owner'),headers={cookie,origin,'x-car-finder':'vin'}
+  assert.equal((await call('/vin',{...headers,cookie:''},{vin})).code,401)
+  assert.equal((await call('/vin',{...headers,origin:'https://other.example.com'},{vin})).code,403)
+  assert.equal((await call('/vin',headers,{vin:'../../etc'})).code,400)
+  const car=JSON.parse((await call('/vin',headers,{vin})).body)
+  assert.deepEqual([car.name,car.hp,car.engine],['2021 Acura TLX Technology A-Spec',272,'2.0L 4-cylinder turbo'])
+  assert.equal((await call('/vin',headers,{vin})).code,429)
+  const ad={url:'https://www.carfax.com/vehicle/'+vin,name:car.name,vin,price:21000,miles:125653,engine:car.engine,hp:car.hp,hpSource:car.hpSource,liters:car.liters,drive:{},extra:'no'}
+  assert.equal((await call('/saves',{...headers,'x-car-finder':'saves'},{saved:[],owners:[],confirmed:[],custom:[ad],updated:0})).code,200)
+  const [kept]=JSON.parse((await call('/saves',{cookie})).body).custom
+  assert.deepEqual([kept.hp,kept.engine,kept.liters,kept.drive,kept.extra],[272,'2.0L 4-cylinder turbo',2,undefined,undefined])
 })
 
 test('a pasted list goes in at once, and only its later price drops are news',async t=>{

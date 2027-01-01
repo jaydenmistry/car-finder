@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { build, snapshot } from './build.mjs'
 import { readOr } from './track.mjs'
+import { lookupVin,validVin } from './specs.mjs'
 
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const port=Number(process.env.CAR_FINDER_PORT||8426)
@@ -32,7 +33,7 @@ const monthlyLimit=Number(process.env.MARKETCHECK_MONTHLY_LIMIT||500)
 if(!Number.isSafeInteger(monthlyLimit)||monthlyLimit<0)throw Error('Invalid MARKETCHECK_MONTHLY_LIMIT')
 const month=()=>new Date().toISOString().slice(0,7)
 const usage=()=>({used:accounts.usage(month()),limit:monthlyLimit})
-let nextLookup=0
+let nextLookup=0,nextVin=0
 const hour=3600000
 let lastAttempt=0, busy=false, failed=false, misses=0
 const discord=discordWebhook(process.env.DISCORD_WEBHOOK_URL)
@@ -147,7 +148,8 @@ const server=createServer(async (req,res)=>{
     const path=req.url.split('?')[0]
     if(req.method==='GET'&&assets.has(path)){
       const {data,type}=assets.get(path)
-      const cache=req.url===path+release?'public, max-age=31536000, immutable':'public, max-age=0, must-revalidate'
+      // Phones must always ask for the newest worker, and no proxy may hold on to an old one.
+      const cache=path==='/sw.js'?'private, no-cache':req.url===path+release?'public, max-age=31536000, immutable':'public, max-age=0, must-revalidate'
       res.writeHead(200,{'Content-Type':type,'Cache-Control':cache,'X-Content-Type-Options':'nosniff'})
       return res.end(data)
     }
@@ -194,6 +196,16 @@ const server=createServer(async (req,res)=>{
       try{lists=savedLists(await readJSON(req))}catch{return send(400,{})}
       const updated=accounts.storeSaves(user.id,lists.data,lists.expected)
       return updated?send(200,{updated}):send(409,accounts.saves(user.id))
+    }
+    if(path==='/vin'&&req.method==='POST'){
+      if(req.headers.origin!==origin||req.headers['x-car-finder']!=='vin')return send(403,{})
+      let vin
+      try{({vin}=await readJSON(req))}catch{return send(400,{})}
+      if(!validVin(vin))return send(400,{})
+      if(Date.now()<nextVin)return send(429,{})
+      nextVin=Date.now()+1000
+      const car=await lookupVin(vin).catch(()=>null)
+      return car?send(200,car):send(404,{})
     }
     if(path==='/paste'&&req.method==='POST'){
       if(req.headers.origin!==origin||req.headers['x-car-finder']!=='paste')return send(403,{})

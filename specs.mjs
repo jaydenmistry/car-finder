@@ -24,6 +24,20 @@ export async function decodeVins(vins,request=fetch){
   if(!Array.isArray(Results))throw Error('Decoder format changed')
   return Object.fromEntries(Results.filter(v=>vins.includes(v.VIN)).map(v=>[v.VIN,factorySpecs(v)]))
 }
+// "ACURA", "TLX" and "TLX TECH A" become "2021 Acura TLX Technology A-Spec".
+const proper=word=>word.length>3?word[0].toUpperCase()+word.slice(1).toLowerCase():word
+export function carName({ModelYear='',Make='',Model='',Trim=''}){
+  const trim=(Trim.toLowerCase().startsWith(Model.toLowerCase()+' ')?Trim.slice(Model.length+1):Trim).replace(/\bTECH A\b/i,'Technology A-Spec').replace(/\bTECH\b/i,'Technology')
+  return [ModelYear,proper(Make),Model===Model.toUpperCase()?proper(Model):Model,trim].filter(Boolean).join(' ')
+}
+// What a VIN says about a single car someone is adding by hand.
+export async function lookupVin(vin,request=fetch){
+  const response=await request(endpoint,{method:'POST',signal:AbortSignal.timeout(15000),body:new URLSearchParams({format:'json',data:vin})})
+  if(!response.ok)throw Error('HTTP '+response.status)
+  const v=(await response.json()).Results?.find(v=>v.VIN===vin)
+  if(!v?.Make||!v.Model||!v.ModelYear)return
+  return fillSpecs({name:carName(v),vin,body:'Unknown'},factorySpecs(v))
+}
 // A failed batch waits for the next check. Specs of cars that left the tracker are dropped.
 export async function updateSpecs(old,rows,request=fetch,limit=600){
   const vins=[...new Set(rows.map(r=>r.vin).filter(validVin))]

@@ -27,6 +27,10 @@ globalThis.fetch=async (input,options)=>{
     appendFileSync(join(process.env.CAR_FINDER_DATA_DIR,'discord.log'),options.body+'\n')
     return new Response(null,{status:204})
   }
+  if(url.startsWith('https://vpic.nhtsa.dot.gov/')){
+    const VIN=options.body.get('data')
+    return Response.json({Results:VIN==='19UUB5F5XMA016123'?[{VIN,Make:'ACURA',Model:'TLX',ModelYear:'2021',Trim:'TLX TECH A',DisplacementL:'2.0',EngineCylinders:'4',Turbo:'Yes',BodyClass:'Sedan/Saloon'}]:[]})
+  }
   if(url.startsWith('https://web.push.apple.com/')){
     appendFileSync(join(process.env.CAR_FINDER_DATA_DIR,'push.log'),JSON.stringify({url,body:Buffer.from(options.body).toString('base64url')})+'\n')
     return new Response(null,{status:url.endsWith('/broken')?403:201})

@@ -3,7 +3,7 @@ const urls=list=>{
   if(!Array.isArray(list)||list.length>500||!list.every(url=>typeof url==='string'&&url.length<=2000&&/^https:\/\//.test(url)))throw Error('Invalid list')
   return [...new Set(list)]
 }
-const text=['name','city','url','vin','body','source','group','seen','headline','note'],number=['price','miles','distance','guide']
+const text=['name','city','url','vin','body','source','group','seen','headline','note','engine','drive','gearbox','hpSource'],number=['price','miles','distance','guide','hp','liters']
 function manual(ad){
   if(!ad||typeof ad!=='object')throw Error('Invalid ad')
   const row={manual:true,owner:ad.owner===true,clean:ad.clean===true}

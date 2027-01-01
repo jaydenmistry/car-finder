@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {factoryPower,liters,reliability} from './cars.mjs'
-import {factorySpecs,fillSpecs,updateSpecs} from './specs.mjs'
+import {carName,factorySpecs,fillSpecs,lookupVin,updateSpecs} from './specs.mjs'
 
 test('horsepower follows the engine in the car instead of a decoder mix-up',()=>{
   assert.equal(liters({name:'2017 Lexus IS 350'}),0)
@@ -29,6 +29,15 @@ test('each VIN is decoded once and a failed batch keeps earlier answers',async()
   const second=await updateSpecs(first,vins.map(vin=>({vin})),request)
   assert.deepEqual([calls,Object.keys(second)],[2,vins])
   assert.deepEqual(await updateSpecs(second,[{vin:vins[1]},{vin:'JTH12345678900003'}],async()=>new Response('',{status:500})),{[vins[1]]:second[vins[1]]})
+})
+test('a VIN names its car for someone adding it by hand',async()=>{
+  const decoded={VIN:'19UUB5F5XMA016123',Make:'ACURA',Model:'TLX',ModelYear:'2021',Trim:'TLX TECH A',DisplacementL:'2.0',EngineCylinders:'4',EngineHP:'272',Turbo:'Yes',BodyClass:'Sedan/Saloon'}
+  assert.equal(carName({Make:'LEXUS',Model:'ES',ModelYear:'2015',Trim:'350'}),'2015 Lexus ES 350')
+  assert.equal(carName({Make:'HONDA',Model:'Accord',ModelYear:'2017',Trim:'EX-L'}),'2017 Honda Accord EX-L')
+  const car=await lookupVin(decoded.VIN,async()=>Response.json({Results:[decoded]}))
+  assert.deepEqual([car.name,car.hp,car.body,car.engine],['2021 Acura TLX Technology A-Spec',272,'Sedan','2.0L 4-cylinder turbo'])
+  assert.equal(await lookupVin(decoded.VIN,async()=>Response.json({Results:[{VIN:decoded.VIN}]})),undefined)
+  await assert.rejects(lookupVin(decoded.VIN,async()=>new Response('',{status:503})),/503/)
 })
 test('reliability separates known defects by year and engine and rewards complete records',()=>{
   const at=(name,patch={})=>reliability({name,...patch})

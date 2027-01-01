@@ -44,7 +44,7 @@
 </div>
 <div id="toolbar" class="toolbar">
   <label class="find"><i data-icon="search"></i><input id="term" aria-label="Search listings" type="search" placeholder="Search make, model or city"></label>
-  <div id="quickFilters"><label><span class="sr">Asking price</span><select id="price"><option value="19999">Under $20,000</option><option value="15000">$15,000 or less</option><option value="12000">$12,000 or less</option><option value="10000">$10,000 or less</option></select><i data-icon="down"></i></label><label><span class="sr">Mileage</span><select id="miles"><option value="150000">Up to 150k</option><option value="125000">Up to 125k</option><option value="100000">Up to 100k</option><option value="75000">Up to 75k</option></select><i data-icon="down"></i></label><label><span class="sr">Distance</span><select id="range"><option value="60">Within 60 mi</option><option value="45">Within 45 mi</option><option value="30">Within 30 mi</option><option value="20">Within 20 mi</option><option value="15">Within 15 mi</option><option value="10">Within 10 mi</option></select><i data-icon="down"></i></label></div>
+  <div id="quickFilters"><label><span class="sr">Asking price</span><select id="price"><option value="99999">Any price</option><option value="20000">$20,000 or less</option><option value="18000">$18,000 or less</option><option value="15000">$15,000 or less</option><option value="12000">$12,000 or less</option><option value="10000">$10,000 or less</option></select><i data-icon="down"></i></label><label><span class="sr">Mileage</span><select id="miles"><option value="150000">Up to 150k</option><option value="125000">Up to 125k</option><option value="100000">Up to 100k</option><option value="75000">Up to 75k</option></select><i data-icon="down"></i></label><label><span class="sr">Distance</span><select id="range"><option value="60">Within 60 mi</option><option value="45">Within 45 mi</option><option value="30">Within 30 mi</option><option value="20">Within 20 mi</option><option value="15">Within 15 mi</option><option value="10">Within 10 mi</option></select><i data-icon="down"></i></label></div>
   <button id="filters" aria-expanded="false" aria-controls="extra"><i data-icon="sliders"></i>Filters<span id="filterCount"></span></button>
   <div class="sort"><i data-icon="sort"></i><label><span class="sr">Sort by</span><select id="sort"><option value="default">Recommended</option><option value="price">Lowest price</option><option value="miles">Lowest mileage</option><option value="distance">Closest</option><option value="seen">Newest indexed</option><option value="cuts">Largest cut</option><option value="value">Market value</option><option value="guide">KBB price gap</option></select><i data-icon="down"></i></label></div>
   <div class="switch" aria-label="View options"><button id="gridMode" title="Photo cards" aria-label="Photo cards" aria-pressed="true"><i data-icon="grid"></i></button><button id="listMode" title="Compact list" aria-label="Compact list" aria-pressed="false"><i data-icon="list"></i></button></div>
@@ -58,7 +58,7 @@
 <div id="toast" role="status" hidden></div>
 <footer class="wrap"><p>Distances are approximate straight-line miles from your search center to city centers or ad map pins. Verify pickup location, availability, VIN, title, service invoices and cash price before traveling. Arrange an independent inspection.</p>
 <details><summary>Sources, ranking and refresh</summary>
-<p>Best matches need a clean title report or shared confirmation, at least 60 points, and a performance or trim match. Cars under about 170 hp, unresolved accidents, modifications, competing history warnings and high source prices stay out. A model with a serious known defect also needs complete service records. One documented minor accident with checked repair receipts can qualify with a four-point penalty. Cars missing a single confirmation wait under Needs a check.</p>
+<p>Best matches need a clean title report or shared confirmation, at least 60 points, and a performance or trim match. Cars at $20,000 or more need 68. Cars under about 170 hp, unresolved accidents, modifications, competing history warnings and high source prices stay out. A model with a serious known defect also needs complete service records. One documented minor accident with checked repair receipts can qualify with a four-point penalty. Cars missing a single confirmation wait under Needs a check.</p>
 <p>The score gives 25 points to market value, 20 to reliability, 13 to performance, 12 to mileage, 10 to trim, 8 to records, 5 to affordability, 4 to model year and 3 to sedan body style. The $2,000 Lexus preference applies only to affordability. A price estimate uses the nearest nine cars within four model years and 50,000 miles, adjusted for year and mileage. It needs at least three with a similar trim, engine and body. Always verify the VIN, title, equipment, service invoices and fees.</p>
 <p>KBB comparisons use late December 2026 US national private-party values for good condition and typical mileage. Most tables ran through Dec 27, with the 2020 Q50 through Dec 28. The 2020 Q50 badge compares the local dealer ad for VIN JN1EV7AP8LM200538. These are general benchmarks. They do not adjust for the individual car’s mileage, options, damage, modifications or seller fees. WRX uses the base sedan and IS 350 uses the general sedan table.</p>
 <p>Facebook access is indirect via <a href="https://carsearch.pro/">CarSearch.Pro</a> and <a href="https://hypercars.io/">Hypercars</a>. These indexes favor enthusiast models and can retain sold ads. Similar entries sometimes have different Facebook links. Confirm they refer to the same VIN. Reviewed notes are from Dec 28, 2026. Prices update when the same URL is tracked. Before the first scan, Best matches uses reviewed listings. An index date can be later than the posting date.</p>
@@ -250,10 +250,10 @@ $('close').onclick=()=>$('modal').close()
 $('search').onclick=()=>{
  const terms=['Honda Accord Touring 2.0T','Lexus IS 350 F Sport','Lexus GS 350','Infiniti Q50 3.7 Premium','Acura TLX V6 Advance','Honda Accord Touring V6','Accord 2.0T Touring','Mazda6 Grand Touring Reserve','Toyota Camry XSE V6','Subaru WRX Limited','Toyota Avalon Limited']
  const privateLinks=[
-   ['Craigslist · Lexus','https://atlanta.craigslist.org/search/cto?query=lexus&min_price=3000&max_price=19999&max_auto_miles=150000'],
-   ['Craigslist · Acura','https://atlanta.craigslist.org/search/cto?query=acura&min_price=3000&max_price=19999&max_auto_miles=150000'],
-   ['Craigslist · Infiniti','https://atlanta.craigslist.org/search/cto?query=infiniti&min_price=3000&max_price=19999&max_auto_miles=150000'],
-   ['Craigslist · Accord','https://atlanta.craigslist.org/search/cto?query=accord&min_price=3000&max_price=19999&max_auto_miles=150000'],
+   ['Craigslist · Lexus','https://atlanta.craigslist.org/search/cto?query=lexus&min_price=3000&max_price='+(maxPrice-1)+'&max_auto_miles=150000'],
+   ['Craigslist · Acura','https://atlanta.craigslist.org/search/cto?query=acura&min_price=3000&max_price='+(maxPrice-1)+'&max_auto_miles=150000'],
+   ['Craigslist · Infiniti','https://atlanta.craigslist.org/search/cto?query=infiniti&min_price=3000&max_price='+(maxPrice-1)+'&max_auto_miles=150000'],
+   ['Craigslist · Accord','https://atlanta.craigslist.org/search/cto?query=accord&min_price=3000&max_price='+(maxPrice-1)+'&max_auto_miles=150000'],
    ['Autotrader · By owner','https://www.autotrader.com/cars-for-sale/by-owner/atlanta-ga'],
    ['Cars.com · By owner','https://www.cars.com/shopping/atlanta-ga/for-sale-by-owner/'],
    ['PrivateAuto','https://privateauto.com/buy/'],
@@ -384,9 +384,9 @@ $('pasteAlert').onclick=()=>{
 $('add').onclick=()=>addListing()
 function addListing(prefill=''){
  modal('Add a listing','<p>Use the original ad link from Facebook, Craigslist, PrivateAuto, Autotrader, Cars.com, CarGurus, eBay, OfferUp, ClubLexus, MyG37, CarMax, Carvana or CARFAX. '+(live?'Kept with your saves.':'Stored in this browser.')+'</p><form id="manual"><div class="fields">'+
-  '<label class="wide">Listing link<input type="url" name="url" required placeholder="https://www.facebook.com/marketplace/item/…"></label>'+
+  '<label class="wide">Listing link<input type="url" name="url" required placeholder="https://www.facebook.com/marketplace/item/…"></label><p class="sub wide" id="vinNote" role="status"></p>'+
   '<label class="wide">Year, make, model and trim<input name="car" maxlength="95" required placeholder="2016 Honda Accord Touring"></label>'+
-  '<label>Price ($)<input name="cash" type="number" min="1" max="19999" required></label>'+
+  '<label>Price ($)<input name="cash" type="number" min="1" max="'+(maxPrice-1)+'" required></label>'+
   '<label>Odometer (mi)<input name="odo" type="number" min="1" max="150000" required></label>'+
   '<label>City<input name="town" required maxlength="44"></label><label>Miles away<input name="dist" type="number" min="0" max="60" step="0.1" required></label>'+
   '<label>Seller<select name="seller"><option value="">Unknown or dealer</option><option value="owner">Private owner</option></select></label>'+
@@ -396,6 +396,32 @@ function addListing(prefill=''){
   '</div><p role="alert" id="error"></p><button class="primary">Add listing</button></form>')
  $('manual').elements.url.value=prefill
  if(prefill.includes('/cto/')||prefill.startsWith('https://privateauto.com/'))$('manual').elements.seller.value='owner'
+ // A CARFAX link contains the VIN. Either the car is already tracked, or the VIN fills in what it can.
+ let looked='',factory={}
+ const readVin=async()=>{
+  const form=$('manual').elements,link=listingLink(form.url.value),vin=link?.source==='CARFAX'?link.url.split('/').at(-1):''
+  if(!live||vin===looked)return
+  looked=vin;factory={}
+  const note=$('vinNote')
+  note.textContent=''
+  if(!vin)return
+  const known=sortMatches(all().filter(r=>r.vin===vin&&active(r)))[0]
+  if(known){
+    note.innerHTML='Already here: '+esc(known.name)+' for '+money(known.price)+' on '+esc(known.source)+'. <button type="button">Open it</button>'
+    note.querySelector('button').onclick=()=>{$('modal').close();openListing([known],0)}
+    return
+  }
+  note.textContent='Looking up the VIN…'
+  const response=await privateFetch('/vin',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'vin'},body:JSON.stringify({vin})}).catch(()=>null)
+  if(looked!==vin||!note.isConnected)return
+  if(!response?.ok){note.textContent='The VIN lookup didn’t answer. Fill in the car yourself.';return}
+  factory=await response.json()
+  form.car.value||=factory.name
+  if(factory.body)form.body.value=factory.body==='Sedan'?'Sedan':'Other'
+  note.textContent='Filled in from the VIN'+(factory.engine?': '+factory.engine+(factory.hp?', '+factory.hp+' hp':''):'')+'. Check the trim, then add the price, mileage and city from CARFAX.'
+ }
+ $('manual').elements.url.addEventListener('input',()=>readVin().catch(()=>{}))
+ readVin().catch(()=>{})
  $('manual').onsubmit=e=>{
   e.preventDefault()
   const v=Object.fromEntries(new FormData(e.target)),link=listingLink(v.url),url=link?.url
@@ -412,7 +438,8 @@ function addListing(prefill=''){
   }
   const owner=v.seller==='owner'||link.source==='PrivateAuto'||url.includes('/cto/')
   const vin=link.source==='CARFAX'?url.split('/').at(-1):undefined
-  custom.unshift({owner,vin,name:v.car.trim(),city:v.town.trim(),url,body:v.body,source:link.source,group:owner?'owners':'inbox',price:+v.cash,guide:+v.comp||null,
+  const {engine,drive,gearbox,hp,hpSource,liters}=vin?factory:{}
+  custom.unshift({owner,vin,engine,drive,gearbox,hp,hpSource,liters,name:v.car.trim(),city:v.town.trim(),url,body:v.body,source:link.source,group:owner?'owners':'inbox',price:+v.cash,guide:+v.comp||null,
    miles:+v.odo,distance:+v.dist,clean:v.title==='clean',manual:true,seen:new Date().toISOString().slice(0,10),headline:'Your addition',note:'Entered locally. Verify records and ask for the full cash price.'})
   if(owner)owners=[...new Set([...owners,url])]
   persist();sourceOptions();$('modal').close();tab=owner?'owners':'inbox';reset();$('sort').value='seen';draw()

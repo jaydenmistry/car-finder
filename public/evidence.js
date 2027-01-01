@@ -69,15 +69,35 @@ function toast(message,undo){
  if(undo)$('toast').querySelector('button').onclick=async()=>{$('toast').hidden=true;await undo()}
  hideToast=setTimeout(()=>{$('toast').hidden=true},9000)
 }
+// One tap copies a VIN, in the car's details and while checking its title.
+async function copyText(text){
+ try{await navigator.clipboard.writeText(text);return true}catch{}
+ // Some in-app browsers block the clipboard but still allow copying a selection.
+ const box=document.createElement('textarea')
+ box.value=text
+ ;(document.querySelector('dialog:modal')||document.body).append(box)
+ box.select()
+ const done=document.execCommand('copy')
+ box.remove()
+ return done
+}
+document.addEventListener('click',async e=>{
+ const button=e.target.closest('[data-copy]')
+ if(!button||button.classList.contains('copied')||!await copyText(button.dataset.copy))return
+ const before=button.innerHTML
+ button.classList.add('copied')
+ button.innerHTML='<span role="status">Copied</span>'+icon('check')
+ setTimeout(()=>{button.classList.remove('copied');button.innerHTML=before},1600)
+})
 function findCar(row){return all().find(r=>r.url===row.url)||row}
 
 function verifyTitle(row){
  const personal=!live||row.manual
- const links=[hasReport(row)?anchor(row.carfax,'Open CARFAX report ↗','button'):'',
+ const links=[hasReport(row)?anchor(row.carfax,'Open CARFAX report ↗','button'):row.vin?anchor(carfaxPage(row.vin),'See it on CARFAX ↗','button'):'',
    anchor('https://vehiclehistory.bja.ojp.gov/nmvtis_vehiclehistory','Approved title reports ↗','button'),
    anchor('https://www.nicb.org/vincheck','Free theft and salvage check ↗','button')].join('')
  modal('Verify the title','<p>'+esc(row.name)+' · '+money(row.price)+'</p>'+
-  (row.vin?'<div class="vinRow"><code>'+esc(row.vin)+'</code><button id="copyVin">Copy VIN</button></div>':'<p class="caution">'+icon('alert')+'<span>No VIN in this ad. Ask the seller for it first.</span></p>')+
+  (row.vin?'<div class="vinRow"><code>'+esc(row.vin)+'</code><button data-copy="'+esc(row.vin)+'"><span>Copy VIN</span>'+icon('copy')+'</button></div>':'<p class="caution">'+icon('alert')+'<span>No VIN in this ad. Ask the seller for it first.</span></p>')+
   '<ol class="steps"><li><strong>Run the VIN.</strong> Look for salvage, rebuilt, flood, lemon or theft brands from any state.<div class="reportLinks">'+links+'</div></li>'+
   '<li><strong>Match the car.</strong> The VIN on the dash, the door jamb and the title must be the same.</li>'+
   '<li>'+(row.owner?'<strong>Match the seller.</strong> The name on the title should match their ID, with no lien still open.':'<strong>See the title.</strong> Ask the dealer for a photo of both sides, or a written statement that it is clean.')+'</li></ol>'+
@@ -86,9 +106,6 @@ function verifyTitle(row){
   '<p id="reviewStatus" role="status"></p><div class="actions"><button class="primary" id="verified">Title is clean</button>'+
   (personal?'':'<button type="button" class="danger" id="badTitle">Found a problem</button>')+'</div></form>'+
   '<p class="sub">'+(personal?'This records your check on this browser.':'Everyone who signs in sees this check. You can undo it from the car’s details.')+' A seller’s word alone is not enough.</p>')
- if($('copyVin'))$('copyVin').onclick=async()=>{
-   try{await navigator.clipboard.writeText(row.vin);$('copyVin').textContent='Copied'}catch{$('copyVin').textContent='Select and copy'}
- }
  const finish=async(patch,done)=>{
    for(const b of $('titleCheck').querySelectorAll('button'))b.disabled=true
    let problem=''

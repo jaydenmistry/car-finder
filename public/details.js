@@ -48,6 +48,7 @@ function historyText(r){
 function field(label,value,cls=''){
  return '<div><dt>'+label+'</dt><dd class="'+cls+'">'+esc(value??'Not listed')+'</dd></div>'
 }
+const vinField=vin=>vin?'<div><dt>VIN</dt><dd><button class="copyVin" data-copy="'+esc(vin)+'" aria-label="Copy VIN '+esc(vin)+'" title="Copy VIN"><span>'+esc(vin)+'</span>'+icon('copy')+'</button></dd></div>':field('VIN')
 function notes(r){
  const warnings=[...(r.warnings||[])]
  if(r.sold)warnings.push('Reported sold. This listing is archived.')
@@ -84,10 +85,10 @@ function renderSpecs(loading=false,miss=false){
  const sub=loading?'Loading more photos and specs…':miss?'Showing saved details. Check the original ad for updates.':
   r.photoCount>images.length?'See all '+r.photoCount+' photos on '+source+'.':''
  $('specs').innerHTML='<div class="overview"><span class="label">'+esc(source)+'</span><span class="dot"></span>'+fmtCity(r)+'</div>'+
-   '<h2 id="vehicleTitle">'+esc(r.name)+'</h2><div class="ask"><strong>'+money(r.price)+'</strong>'+badge(r)+'</div>'+
+   '<h2 id="vehicleTitle">'+esc(r.name)+'</h2><div class="ask"><strong>'+money(r.price)+'</strong>'+badge(r)+'</div>'+(feeNote(r)?'<p class="sub feeNote">'+feeNote(r)+'</p>':'')+
    '<dl class="keyFacts">'+field('Trim',trim)+field('Engine',engine)+
    field('Horsepower',r.hp?num(r.hp)+' hp'+(r.hpSource?' · Factory rating':''):null)+field('Mileage',num(r.miles)+' mi')+
-   field('Title',titleText(r),risks?'danger':r.clean||r.verified?'good':'warn')+field('VIN',r.vin)+'</dl>'+
+   field('Title',titleText(r),risks?'danger':r.clean||r.verified?'good':'warn')+vinField(r.vin)+'</dl>'+
    (todo?'<div class="nextStep"><p>One check away from Best matches.</p><button class="primary" '+(todo==='title'?'data-verify>Verify title':'data-checks>Check repair receipts')+'</button></div>':'')+
    '<p class="loadNote" role="status">'+esc(sub)+'</p>'+
    (transient?'':reliabilityPanel(original)+rankPanel(original))+
