@@ -321,18 +321,21 @@ function fillListing(r){
 }
 $('pasteAlert').onclick=()=>{
  modal('Paste an email or a list of ads','<p>'+(live?'Paste an email or any list of ads. Cars with a price, mileage and city next to their link can be added all at once. Only the parts with a listing link are sent to your server, and only the cars you add are kept.':
-  'Paste the email or a list of ad links. Only direct listing links are recognized. The text stays in this window. Only the ad you add is kept.')+'</p><textarea id="alertText" aria-label="Alert text" maxlength="80000" placeholder="Paste text with listing links"></textarea><div id="adLinks"></div>')
- let reading=0
+  'Paste the email or a list of ad links. Only direct listing links are recognized. The text stays in this window. Only the ad you add is kept.')+'</p><div class="boxHead"><label for="alertText">Email or list</label><button id="clearText" hidden>Clear all</button></div><textarea id="alertText" maxlength="80000" placeholder="Paste text with listing links"></textarea><div id="adLinks"></div>')
+ const box=$('alertText')
+ const linksIn=text=>[...new Set([...text.matchAll(/https:\/\/[^\s<>"']+/gi)].map(([url])=>listingLink(url.replaceAll('&amp;','&').replace(/[.,;)]+$/,''))?.url).filter(Boolean))]
+ // An email can hide its links behind words. Those never show in the box, so they are kept here.
+ let hidden='',reading=0
  // The server reads the name, price, mileage and city next to each link, so a whole list goes in at once.
- async function readAds(text,links){
-   const turn=++reading
-   const listed=part=>(part.match(/https:\/\/[^\s<>"']+/gi)||[]).some(url=>listingLink(url.replaceAll('&amp;','&').replace(/[.,;)]+$/,'')))
+ async function readAds(links,turn){
    // A line with both a price and a link starts a new car, even without an empty line above it.
-   const parts=text.replace(/\n(?=[^\n]*\$\s*\d[^\n]*https:\/\/)/g,'\n\n').split(/\n\s*\n|<\/(?:tr|li|article)>/i).filter(listed).join('\n\n').slice(0,60000)
+   const ads=text=>text.replace(/\n(?=[^\n]*\$\s*\d[^\n]*https:\/\/)/g,'\n\n').split(/\n\s*\n|<\/(?:tr|li|article)>/i).filter(part=>linksIn(part).length)
+   const visible=linksIn(box.value)
+   const parts=[...ads(box.value),...ads(hidden).filter(part=>linksIn(part).some(url=>!visible.includes(url)))].join('\n\n').slice(0,60000)
    const send=add=>privateFetch('/paste',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'paste'},body:JSON.stringify({text:parts,add})})
    const response=await send(false)
    if(!response.ok||turn!==reading||!$('adLinks'))return
-   const {rows}=await response.json(),ready=rows.filter(r=>r.complete),rest=links.size-ready.length
+   const {rows}=await response.json(),ready=rows.filter(r=>r.complete),rest=links.length-ready.length
    if(!ready.length)return
    $('adLinks').innerHTML='<div class="nextStep"><p>'+ready.length+(ready.length===1?' car is':' cars are')+' ready to add.'+(rest>0?' '+rest+' more '+(rest===1?'is':'are')+' outside your limits or missing details.':'')+'</p><button class="primary">Add '+(ready.length===1?'it':'all '+ready.length)+'</button></div>'
    for(const r of rows){
@@ -354,32 +357,29 @@ $('pasteAlert').onclick=()=>{
      toast(added+(added===1?' car':' cars')+' added.'+(ready.some(r=>r.owner)?' Private sellers are under Owners.':''))
    }
  }
- function showLinks(text){
-   const links=new Map()
-   for(const match of text.slice(0,80000).matchAll(/https:\/\/[^\s<>"']+/gi)){
-     const link=listingLink(match[0].replaceAll('&amp;','&').replace(/[.,;)]+$/,''))
-     if(link)links.set(link.url,link)
-   }
+ function showLinks(){
+   const turn=++reading,links=[...new Set([...linksIn(box.value),...linksIn(hidden)])]
    const container=$('adLinks')
-   container.textContent=links.size?'Choose an ad to enter its details.':'No supported links yet. Open tracking links in your browser and copy the final ad URL.'
-   for(const link of [...links.values()].slice(0,30)){
+   $('clearText').hidden=!(box.value||hidden)
+   container.textContent=links.length?'Choose an ad to enter its details.':box.value.trim()?'No supported links yet. Open tracking links in your browser and copy the final ad URL.':''
+   for(const url of links.slice(0,30)){
      const row=document.createElement('div')
      row.className='owner-result'
-     row.innerHTML=anchor(link.url,link.source+' · '+link.url.split('/').filter(Boolean).at(-1).slice(-12)+' ↗')+' <button>Use this link</button>'
-     row.querySelector('button').onclick=()=>addListing(link.url)
+     row.innerHTML=anchor(url,listingLink(url).source+' · '+url.split('/').filter(Boolean).at(-1).slice(-12)+' ↗')+' <button>Use this link</button>'
+     row.querySelector('button').onclick=()=>addListing(url)
      container.append(row)
    }
-   if(live&&links.size)readAds(text,links).catch(()=>{})
+   if(live&&links.length)readAds(links,turn).catch(()=>{})
  }
- $('alertText').onpaste=e=>{
-   const markup=e.clipboardData?.getData('text/html')||''
-   if(!markup)return
-   e.preventDefault()
-   const text=e.clipboardData.getData('text/plain')
-   $('alertText').value=text.slice(0,80000)
-   showLinks(markup+' '+text)
+ // The browser puts pasted text in at the cursor. Only links that would not show are picked up here.
+ box.onpaste=e=>{
+   const copied=type=>e.clipboardData?.getData(type)||'',markup=copied('text/html'),visible=linksIn(copied('text/plain'))
+   if(linksIn(markup).every(url=>visible.includes(url)))return
+   hidden+='\n\n'+markup.slice(0,80000)
+   if(!copied('text/plain'))setTimeout(()=>{if(box.isConnected)showLinks()})
  }
- $('alertText').oninput=e=>showLinks(e.target.value)
+ box.oninput=()=>{if(!box.value)hidden='';showLinks()}
+ $('clearText').onclick=()=>{box.value=hidden='';showLinks();box.focus()}
 }
 $('add').onclick=()=>addListing()
 function addListing(prefill=''){

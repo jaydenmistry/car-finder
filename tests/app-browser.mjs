@@ -194,6 +194,24 @@ try{
   await page.tap('#closeCar')
   await still()
 
+  // Text copied with formatting goes in at the cursor and leaves the rest of the box alone. Links behind words are still found.
+  const maxima=ad('2017 Nissan Maxima SL $11,900 88,000 miles Duluth, GA',13),its='1N4AA6AP4HC400000'
+  const copy=(text,html)=>page.evaluate(parts=>navigator.clipboard.write([new ClipboardItem(Object.fromEntries(parts.map(([type,text])=>[type,new Blob([text],{type})])))]),[['text/plain',text],['text/html',html]])
+  await page.locator('#mainNav [data-nav="owners"]').tap()
+  await page.tap('#pasteAlert')
+  await page.fill('#alertText',maxima+'\n')
+  await page.keyboard.press('Control+End')
+  await copy(its,'<b>'+its+'</b>')
+  await page.keyboard.press('Control+V')
+  assert.equal(await page.inputValue('#alertText'),maxima+'\n'+its)
+  await copy('\n\nOne more','<a href="https://www.facebook.com/marketplace/item/1751628179863014?ref=mail">One more</a>')
+  await page.keyboard.press('Control+V')
+  await page.waitForFunction(()=>/1 car is ready to add\. 1 more is/.test(document.getElementById('adLinks').textContent))
+  await page.tap('#clearText')
+  assert.deepEqual(await page.evaluate(()=>[document.getElementById('alertText').value,document.getElementById('adLinks').textContent,document.getElementById('clearText').hidden]),['','',true])
+  await page.tap('#close')
+  await still()
+
   // Without a connection the last list still opens. Logging out removes it.
   await page.waitForFunction(async()=>(await (await caches.open('pages')).keys()).length===1)
   await page.locator('#mainNav [data-nav="discover"]').tap()
