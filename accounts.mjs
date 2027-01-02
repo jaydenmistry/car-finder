@@ -71,6 +71,9 @@ export function openAccounts(ownerID){
     CREATE TABLE IF NOT EXISTS vins(
       url TEXT PRIMARY KEY, vin TEXT NOT NULL, facts TEXT, added INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS removed(
+      url TEXT PRIMARY KEY, at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS notices(
       key TEXT PRIMARY KEY, kind TEXT NOT NULL, price INTEGER NOT NULL, sent INTEGER NOT NULL
     );
@@ -142,8 +145,15 @@ export function openAccounts(ownerID){
       return {
         checks:Object.fromEntries(all('SELECT * FROM reviews').map(r=>[r.vehicle,{...JSON.parse(r.facts),updated:r.updated}])),
         alerts:all('SELECT listing FROM alerts ORDER BY received DESC').map(r=>JSON.parse(r.listing)).filter(r=>!r.skipped).map(r=>dated(r)),
-        vins:Object.fromEntries(all('SELECT * FROM vins').map(r=>[r.url,{...JSON.parse(r.facts||'{}'),vin:r.vin}]))
+        vins:Object.fromEntries(all('SELECT * FROM vins').map(r=>[r.url,{...JSON.parse(r.facts||'{}'),vin:r.vin}])),
+        removed:Object.fromEntries(all('SELECT * FROM removed').map(r=>[r.url,r.at]))
       }
+    },
+    // A car comes off everyone's lists when its ad is gone, and can come back.
+    setRemoved(url,removed){
+      version=nonce()
+      if(removed)run('INSERT OR REPLACE INTO removed VALUES(?,?)',url,Date.now())
+      else run('DELETE FROM removed WHERE url=?',url)
     },
     // Replacing or removing a VIN also drops what was checked with it, unless another ad carries the same one.
     setVin(url,vin,facts,elsewhere){
@@ -174,13 +184,19 @@ export function openAccounts(ownerID){
       })
     },
     alert,
+    setMiles(url,miles){
+      version=nonce()
+      run('UPDATE alerts SET listing=? WHERE url=?',JSON.stringify({...alert(url),miles}),url)
+    },
     skipAlert(url){
       version=nonce()
       run("UPDATE alerts SET listing=json_set(listing,'$.skipped',json('true')) WHERE url=?",url)
     },
     rereadAlerts(){
       transaction(()=>{
-        const stored=all('SELECT listing FROM alerts ORDER BY received').map(r=>JSON.parse(r.listing)),waiting=r=>!r.complete&&!r.skipped
+        run('DELETE FROM removed WHERE at<?',Date.now()-400*86400000)
+        // A removed ad says nothing about a newer post of the same car.
+        const stored=all('SELECT listing FROM alerts WHERE url NOT IN (SELECT url FROM removed) ORDER BY received').map(r=>JSON.parse(r.listing)),waiting=r=>!r.complete&&!r.skipped
         const again=reread(stored.filter(waiting)),posted=new Map()
         // Of a car posted twice, keep the one someone skipped or finished, then the one that came first.
         const order=r=>r.skipped?0:r.complete?1:2
@@ -195,7 +211,7 @@ export function openAccounts(ownerID){
     importAlerts(rows){
       version=nonce()
       transaction(()=>{
-        const at=new Date().toISOString(),posted=new Map(all('SELECT listing FROM alerts').map(r=>JSON.parse(r.listing)).map(r=>[postedAs(r),r]))
+        const at=new Date().toISOString(),posted=new Map(all('SELECT listing FROM alerts WHERE url NOT IN (SELECT url FROM removed)').map(r=>JSON.parse(r.listing)).map(r=>[postedAs(r),r]))
         for(let r of rows){
           const old=alert(r.url),twin=!old&&postedAs(r)&&posted.get(postedAs(r))
           // The same car under a new link adds nothing, unless it finally names the mileage.

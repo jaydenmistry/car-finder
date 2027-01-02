@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {announce,carEmbed,discordWebhook,news,post} from './notify.mjs'
+import {announce,carEmbed,discordWebhook,hostedRows,news,post} from './notify.mjs'
+import {shortlist} from './ranking.mjs'
 
 const now=new Date().toISOString(),old=new Date(Date.now()-40*86400000).toISOString()
 const origin='https://cars.example.com'
@@ -38,6 +39,12 @@ test('news covers fresh matches, real price drops, confirmed titles and lost sav
   assert.deepEqual(kinds(news([car(1,{price:14920})],seen)),[])
 })
 
+test('a removed car counts as archived without touching the others',()=>{
+  const rows=[car(1),car(2)],[gone,kept]=hostedRows(rows,{checks:{},alerts:[],removed:{[rows[0].url]:5}})
+  assert.deepEqual([gone.inactive,gone.removed,kept.inactive,kept.removed],[true,true,undefined,undefined])
+  assert.deepEqual([shortlist(gone),shortlist(kept)],[false,true])
+  assert.equal(rows[0].inactive,undefined)
+})
 test('the first message introduces the tracker, later ones group cars and failures are retried',async()=>{
   const store=memory(),sent=[]
   const run=(rows,send=async message=>{sent.push(message)})=>announce({webhook:'',origin,rows,store,send})

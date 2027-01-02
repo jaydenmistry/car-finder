@@ -19,7 +19,7 @@ const paths={
   info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v5m0-9v.5',
   car:'M3 13l2-2 2-6h10l2 6 2 2v6H3ZM5 11h14M6 15h2m8 0h2M5 19v2m14-2v2',
   zoom:'M4 10V4h6m4 0h6v6m0 4v6h-6M10 20H4v-6',
-  copy:'M9 9h12v12H9zM5 15H3V3h12v2',check:'m5 12 5 5L20 7',
+  copy:'M9 9h12v12H9zM5 15H3V3h12v2',edit:'M4 20l1-5L16 4l4 4L9 19l-5 1ZM14 6l4 4',check:'m5 12 5 5L20 7',
   alert:'M12 2 1 21h22L12 2ZM12 9v5m0 3v.1'
 }
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'}
@@ -39,7 +39,7 @@ const views={
  pending:['Unconfirmed titles','','Dealer cars without a title report. Request the VIN and check the title.'],
  other:['Other sites','','Reviewed Craigslist listings. Confirm availability with the seller.'],
  avoid:['Flagged','','History, mileage, modifications or availability need a closer look.'],
- past:['Archived','','Sold or missing listings. A missing listing may return.']
+ past:['Archived','','Sold or missing listings, and cars you removed. A missing listing may return.']
 }
 const extraViews=Object.keys(views).slice(7)
 const tabs={best:'Best',check:'Check',all:'All',fresh:'New',drops:'Drops'}
@@ -113,7 +113,7 @@ function reset(){
  $('term').value=''
 }
 function group(row,id,beforeFirstScan){
- if(id==='saved')return row.group!=='owners'&&saved.includes(row.url)
+ if(id==='saved')return row.group!=='owners'&&!row.removed&&saved.includes(row.url)
  if(id==='past')return !active(row)
  if(!active(row))return false
  if(id==='check')return !!nextCheck(row)

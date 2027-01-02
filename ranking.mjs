@@ -167,6 +167,9 @@ export function shareFacts(offers,now=Date.now()){
   if(offers.some(r=>!recent(r.track?.first||r.seen)||r.seen&&!recent(r.seen)))for(const row of offers)row.fresh=false
 }
 
+// A car someone removed counts as archived everywhere, whatever its source still says.
+export const withRemoved=(rows,removed={})=>rows.map(r=>removed[r.url]?{...r,inactive:true,removed:true}:r)
+
 // Subaru sold the WRX as an Impreza through 2014, and a Mazdaspeed3 has the VIN of a Mazda3.
 const modelName=name=>family({name}).replace('impreza','wrx').replace('speed','')
 export function sameCar(ad,car,years=0){

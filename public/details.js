@@ -50,11 +50,15 @@ function field(label,value,cls=''){
 }
 const vinField=({vin},open)=>vin?'<div><dt>VIN</dt><dd><button class="copyVin" data-copy="'+esc(vin)+'" aria-label="Copy VIN '+esc(vin)+'" title="Copy VIN"><span>'+esc(vin)+'</span>'+icon('copy')+'</button></dd></div>':
  open?'<div><dt>VIN</dt><dd><button class="copyVin" data-vin><span>Add VIN</span>'+icon('plus')+'</button></dd></div>':field('VIN')
+// A mileage someone typed or pasted can be wrong. One from a dealer's site follows that site.
+const canSetMiles=r=>live&&active(r)&&(r.fromAlert||r.manual)
+const milesField=(r,open)=>!open?field('Mileage',num(r.miles)+' mi'):
+ '<div><dt>Mileage</dt><dd><button class="editMiles" data-miles title="Correct the mileage" aria-label="'+num(r.miles)+' miles. Correct it"><span>'+num(r.miles)+' mi</span>'+icon('edit')+'</button></dd></div>'
 function notes(r){
  const warnings=[...(r.warnings||[])]
  if(r.vinCar)warnings.push('This VIN belongs to a '+r.vinCar+', which doesn’t match the ad. Ask the seller why.')
  if(r.sold)warnings.push('Reported sold. This listing is archived.')
- else if(r.inactive)warnings.push('Missing from recent scans. Check availability.')
+ else if(r.inactive&&!r.removed)warnings.push('Missing from recent scans. Check availability.')
  if(r.checks?.flagged)warnings.push('A reviewer placed this car on hold.')
  if(minorRepair(r)&&!r.checks?.flagged)warnings.push('One minor accident · Repair receipts checked · −4 points')
  else if(r.damage)warnings.push('Damage reported. Ask for repair documentation.')
@@ -89,9 +93,10 @@ function renderSpecs(loading=false,miss=false){
  $('specs').innerHTML='<div class="overview"><span class="label">'+esc(source)+'</span><span class="dot"></span>'+fmtCity(r)+'</div>'+
    '<h2 id="vehicleTitle">'+esc(r.name)+'</h2><div class="ask"><strong>'+money(r.price)+'</strong>'+badge(r)+'</div>'+(feeNote(r)?'<p class="sub feeNote">'+feeNote(r)+'</p>':'')+
    '<dl class="keyFacts">'+field('Trim',trim)+field('Engine',engine)+
-   field('Horsepower',r.hp?num(r.hp)+' hp'+(r.hpSource?' · Factory rating':''):null)+field('Mileage',num(r.miles)+' mi')+
+   field('Horsepower',r.hp?num(r.hp)+' hp'+(r.hpSource?' · Factory rating':''):null)+milesField(r,!transient&&canSetMiles(original))+
    field('Title',titleText(r),risks?'danger':r.clean||r.verified?'good':'warn')+vinField(r,!transient&&canSetVin(original))+'</dl>'+
    (todo?'<div class="nextStep"><p>One check away from Best matches.</p><button class="primary" '+(todo==='title'?'data-verify>Verify title':'data-checks>Check repair receipts')+'</button></div>':'')+
+   (live&&!transient&&!r.manual&&(active(r)||r.removed)?'<p class="sub removeLine">'+(r.removed?'You removed this car.':'Ad taken down?')+' <button data-remove>'+(r.removed?'Bring it back':'Remove car')+'</button></p>':'')+
    '<p class="loadNote" role="status">'+esc(sub)+'</p>'+
    (transient?'':reliabilityPanel(original)+rankPanel(original))+
    (r.modelEngine?'<p class="sub">Factory specs for this model. Confirm the equipment and any modifications with the seller.</p>':'')+
@@ -154,13 +159,13 @@ async function loadExtra(row,version){
  }
 }
 // Show the open car again after its VIN changed, at the same place on the page.
-function refreshCar(){
+function refreshCar(focus='.copyVin'){
  if(!drawer.open||transient)return
  const place=$('detailScroll').scrollTop
  detailRows=detailRows.map(findCar)
  showCar(detailIndex)
  $('detailScroll').scrollTop=place
- $('specs').querySelector('.copyVin')?.focus({preventScroll:true})
+ $('specs').querySelector(focus)?.focus({preventScroll:true})
 }
 function openListing(rows,index,temporary=false){
  detailRows=[...rows];transient=temporary
@@ -238,6 +243,8 @@ drawer.onclick=e=>{
  if(b.hasAttribute('data-report'))return readReport(detail)
  if(transient)return
  if(b.hasAttribute('data-checks'))return editRecords(detailRows[detailIndex],detail)
+ if(b.hasAttribute('data-miles'))return editMiles(detailRows[detailIndex],()=>{$('modal').close();refreshCar('.editMiles')})
+ if(b.hasAttribute('data-remove'))return removeCar(detailRows[detailIndex],b)
  if(b.hasAttribute('data-vin'))return editVin(detailRows[detailIndex],()=>{$('modal').close();refreshCar()})
  const r=detail,u=r.url
  if(b.hasAttribute('data-draft'))return draftMessage(r)

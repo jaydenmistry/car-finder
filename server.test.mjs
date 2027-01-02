@@ -636,7 +636,7 @@ test('cars from an alert wait for their mileage, can be skipped and keep up with
   assert.equal((await finish({url,miles:88000},{cookie:''})).code,401)
   assert.equal((await finish({url,miles:88000},{origin:'https://other.example.com'})).code,403)
   for(const miles of [180000,12,'88000',undefined])assert.equal((await finish({url,miles})).code,400,String(miles))
-  for(const other of [first.Acura.url,'https://www.craigslist.org/view/d/none/abc',undefined])assert.equal((await finish({url:other,miles:88000})).code,404)
+  for(const other of ['https://www.craigslist.org/view/d/none/abc',undefined])assert.equal((await finish({url:other,miles:88000})).code,404)
   assert.equal((await finish({url,miles:88000})).code,200)
   assert.equal((await finish({url:first.Honda.url,skip:true})).code,200)
   // An ad stored by an older version is read again when the app starts.
@@ -650,6 +650,39 @@ test('cars from an alert wait for their mileage, can be skipped and keep up with
   assert.deepEqual([again.name,again.city,again.owner,again.complete],['2015 Lexus CT 200h','marietta',true,undefined])
   assert.deepEqual([later.Lexus.complete,later.Lexus.miles,later.Lexus.price,later.Lexus.drop,later.Lexus.group],[true,88000,15900,600,'owners'])
   assert.deepEqual([later.Honda,later.unnamed.complete],[undefined,undefined])
+})
+
+test('a wrong mileage can be corrected, and a car whose ad is gone comes off every list until it is brought back',async t=>{
+  const token='fixture'.repeat(6),{app,call,github,auth}=await fixture(t,{CAR_FINDER_ALERT_TOKEN:token,DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/123/fixture-token'})
+  const {cookie}=await github('owner'),headers=kind=>({cookie,origin,'x-car-finder':kind}),shared=async()=>JSON.parse((await call('/shared',{cookie})).body)
+  await call('/hooks/alerts',{authorization:'Bearer '+token},{text:'2017 Lexus IS 350 F Sport $14,500 78,200 miles Duluth, GA https://www.facebook.com/marketplace/item/175162817986301'})
+  const pasted='https://www.facebook.com/marketplace/item/175162817986301',scanned='https://www.facebook.com/marketplace/item/1751628179863050',before=(await shared()).alerts[0]
+  // Only the number changes. The dates, the price history and everything else about the car stay.
+  for(const miles of [150001,999,'98200',null])assert.equal((await call('/alerts',headers('alerts'),{url:pasted,miles})).code,400,String(miles))
+  assert.equal((await call('/alerts',headers('alerts'),{url:pasted,skip:true})).code,404)
+  const fixed=JSON.parse((await call('/alerts',headers('alerts'),{url:pasted,miles:98200})).body).alerts[0]
+  assert.deepEqual(fixed,{...before,miles:98200})
+  assert.equal((await call('/alerts',headers('alerts'),{url:scanned,miles:98200})).code,404,'A scanned car follows its site')
+  const remove=(url,removed,extra)=>call('/removed',{...headers('removed'),...extra},{url,removed})
+  assert.equal((await remove(pasted,true,{cookie:''})).code,401)
+  assert.equal((await remove(pasted,true,{origin:'https://other.example.com'})).code,403)
+  for(const [url,removed] of [[pasted,'yes'],[7,true],[pasted,undefined]])assert.equal((await remove(url,removed)).code,400)
+  assert.equal((await remove('https://www.facebook.com/marketplace/item/1',true)).code,404)
+  // Both a pasted car and one the scan found can go, for every member and across restarts.
+  await call('/saves',headers('saves'),{saved:[pasted,scanned],owners:[],confirmed:[],custom:[],updated:0})
+  for(const url of [pasted,scanned])assert.equal((await remove(url,true)).code,200)
+  await app.restart()
+  assert.deepEqual(Object.keys((await shared()).removed).sort(),[pasted,scanned].sort())
+  const check={url:scanned,key:'ad:'+scanned,service:false,clean:true,minor:false,flagged:false,version:0}
+  assert.equal((await call('/checks',headers('checks'),check)).code,404)
+  await auth('invite',cookie,{login:'Guest'})
+  const member=await github('member')
+  assert.equal((await remove(scanned,false,{cookie:member.cookie})).code,200)
+  assert.deepEqual(Object.keys((await shared()).removed),[pasted])
+  assert.equal((await call('/checks',headers('checks'),check)).code,200)
+  // Nobody gets an alert that a car they removed themselves is no longer listed.
+  await new Promise(resolve=>setTimeout(resolve,400))
+  assert.doesNotMatch(await readFile(join(app.dir,'discord.log'),'utf8'),/No longer listed/)
 })
 
 test('a car its owner posts again under a new link is listed once',async t=>{
@@ -672,6 +705,11 @@ test('a car its owner posts again under a new link is listed once',async t=>{
   await act('e',{skip:true})
   await arrive(['f','2012 Infiniti G25',6900])
   assert.deepEqual(await ads(),[['c',98000],['k',64000]])
+  // Once an ad is gone, a new post of the same car is news again.
+  await call('/removed',{cookie,origin,'x-car-finder':'removed'},{url:link('c'),removed:true})
+  await call('/removed',{cookie,origin,'x-car-finder':'removed'},{url:link('k'),removed:true})
+  await arrive(['p','2012 Infiniti G25'])
+  assert.deepEqual(await ads(),[['c',98000],['k',64000],['p',undefined]])
   // Doubles stored by an earlier version go when the app starts. Nothing anyone finished is lost.
   const row=(id,fields)=>"('"+link(id)+"','"+JSON.stringify({url:link(id),source:'Craigslist',name:'2012 Infiniti G25',price:7100,city:'marietta',owner:true,seen:'2027-01-01',...fields})+"',"+(id==='g'?1:2)+'e12)'
   database(app,'DELETE FROM alerts;INSERT INTO alerts VALUES'+row('g')+','+row('h',{complete:true,miles:91000})+','+row('l',{complete:true,miles:91000})+','+row('m',{complete:true,miles:45000})+','+row('n',{price:3000,skipped:true})+','+row('o',{price:3000,complete:true,miles:77000})+','+row('i',{price:5000}).replace('2e12','3e12')+','+row('j',{price:5000}).replace('2e12','4e12'))

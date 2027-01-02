@@ -92,6 +92,44 @@ document.addEventListener('click',async e=>{
 })
 function findCar(row){return all().find(r=>r.url===row.url)||row}
 
+function editMiles(row,done){
+ modal('Correct the mileage','<p>'+esc(row.name)+' · '+money(row.price)+'</p>'+
+  '<form id="milesForm"><label>Mileage<input name="miles" inputmode="decimal" autocomplete="off" maxlength="12" required value="'+row.miles+'"></label>'+
+  '<p class="sub warn" id="milesStatus" role="status"></p><div class="actions"><button class="primary">Save mileage</button>'+anchor(row.url,'Open the ad ↗','button')+'</div></form>')
+ const form=$('milesForm')
+ form.onsubmit=async e=>{
+   e.preventDefault()
+   const miles=typedMiles(form.elements.miles.value),button=form.querySelector('button')
+   if(!(miles>=1000&&miles<=150000)){$('milesStatus').textContent='Your limit is 1,000 to 150,000 miles. If this car has more, remove it instead.';return}
+   button.disabled=true
+   if(row.manual){
+     custom=custom.map(ad=>ad.url===row.url?{...ad,miles}:ad)
+     persist()
+   }else{
+     const response=await privateFetch('/alerts',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'alerts'},body:JSON.stringify({url:row.url,miles})}).catch(()=>null)
+     if(!form.isConnected)return
+     if(!response?.ok){button.disabled=false;$('milesStatus').textContent='Could not save that. Try again.';return}
+     shared=await response.json()
+     changed();coverage()
+   }
+   draw();done()
+ }
+}
+// The ad is gone, or the car is ruled out. It leaves every list and waits under Archived in case that was a mistake.
+async function setRemoved(row,removed){
+ const response=await privateFetch('/removed',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'removed'},body:JSON.stringify({url:row.url,removed})}).catch(()=>null)
+ if(!response?.ok)return false
+ shared=await response.json()
+ changed();coverage();draw();return true
+}
+async function removeCar(row,button){
+ const removed=!row.removed
+ button.disabled=true
+ if(!await setRemoved(row,removed)){button.disabled=false;button.textContent='Could not save that. Try again';return}
+ if(drawer.open)closeListing()
+ toast(removed?'Removed. It’s under More, in Archived.':'Back on your lists.',async()=>{if(!await setRemoved(row,!removed))toast('Could not undo that. Try again from the car’s details.')})
+}
+
 // Most private ads have no VIN, so it can be added once the seller sends it. One the site lists itself stays as it is.
 const canSetVin=r=>live&&active(r)&&(!r.vin||r.vinAdded||r.manual&&r.source!=='CARFAX')
 async function saveVin(row,vin,car){

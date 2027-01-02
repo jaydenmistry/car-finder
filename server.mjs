@@ -253,14 +253,27 @@ const server=createServer(async (req,res)=>{
       let body
       try{body=await readJSON(req)}catch{return send(400,{})}
       const listing=accounts.alert(String(body.url))
-      if(!listing||listing.complete)return send(404,{})
+      if(!listing||listing.skipped||body.skip===true&&listing.complete)return send(404,{})
       if(body.skip===true)accounts.skipAlert(listing.url)
       else{
         const row=withMiles(listing,body.miles)
         if(!row)return send(400,{})
-        accounts.importAlerts([row])
+        if(listing.complete)accounts.setMiles(row.url,row.miles)
+        else accounts.importAlerts([row])
         hush([row])
       }
+      return send(200,{...accounts.shared(),version:accounts.sharedVersion()})
+    }
+    if(path==='/removed'&&req.method==='POST'){
+      if(req.headers.origin!==origin||req.headers['x-car-finder']!=='removed')return send(403,{})
+      let body
+      try{body=await readJSON(req)}catch{return send(400,{})}
+      const {url,removed}=body
+      if(typeof url!=='string'||typeof removed!=='boolean')return send(400,{})
+      const row=(await listed()).find(r=>r.url===url)
+      if(!row)return send(404,{})
+      accounts.setRemoved(url,removed)
+      hush([row])
       return send(200,{...accounts.shared(),version:accounts.sharedVersion()})
     }
     if(path==='/paste'&&req.method==='POST'){

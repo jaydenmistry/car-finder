@@ -90,7 +90,7 @@ const anchor=(url,label,cls='')=>/^https:\/\//.test(url)?'<a class="'+cls+'" hre
 
 /*LISTINGS*/
 const stamp=s=>s?new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'never'
-let shared={checks:{},alerts:[],vins:{}},apiUsage=null,alertsEnabled=false
+let shared={checks:{},alerts:[],vins:{},removed:{}},apiUsage=null,alertsEnabled=false
 let layout='grid',tab='best', saved=[], custom=[], owners=[], confirmed=[], storage=true, shown=[], hasApi=false, discord='off', pushKey=''
 let savesVersion=0, unsent=false, sending=null
 const storageKey=profile?'carfinder-v2-'+profile.id:'carfinder-v1'
@@ -156,7 +156,7 @@ async function syncSaves(version){
 function all(){
  if(combined)return combined
  const rows=new Map()
- for(const r of withVins([...data.rows,...shared.alerts.filter(x=>x.complete),...custom],shared.vins)){
+ for(const r of withVins(withRemoved([...data.rows,...shared.alerts.filter(x=>x.complete),...custom],shared.removed),shared.vins)){
    if(rows.has(r.url))continue
    const row=applyChecks(r,shared.checks[vehicleKey(r)])
    const owner=row.owner||owners.includes(row.url)
@@ -300,6 +300,11 @@ $('marketcheck').onclick=async()=>{
    }
  }catch{panel.textContent='Could not reach the owner service.'}
 }
+// "111", "111k" and "111,000" all mean the same thing on an odometer.
+function typedMiles(text){
+ const number=parseFloat(text.replace(/[^\d.]/g,''))
+ return Math.round(number*(/k/i.test(text)||number<1000?1000:1))
+}
 // Craigslist alerts leave out the mileage. With everything else known, one number finishes the car.
 const needsMiles=r=>!!(!r.complete&&r.name&&r.price&&r.city)
 // A car the app already follows from another source has its mileage.
@@ -345,12 +350,20 @@ function alertRow(r){
  form.onsubmit=e=>{
    e.preventDefault()
    if(!asks)return fillListing(r)
-   // "111", "111k" and "111,000" all mean the same thing on an odometer.
-   const typed=form.elements.miles.value,number=parseFloat(typed.replace(/[^\d.]/g,''))
-   const miles=Math.round(number*(/k/i.test(typed)||number<1000?1000:1))
+   const miles=typedMiles(form.elements.miles.value)
    send({miles},()=>{
-     div.innerHTML='<strong>'+esc(r.name)+'</strong> <button>View</button><div class="sub good">Added · '+num(miles)+' mi</div>'
-     div.querySelector('button').onclick=view
+     // Two cars rarely share a mileage to the last digit, so one of them probably got the other's number.
+     const twin=miles%1000&&shared.alerts.find(x=>x.url!==r.url&&x.miles===miles&&x.name!==r.name&&!shared.removed[x.url])
+     div.innerHTML='<strong>'+esc(r.name)+'</strong><div class="sub good">Added · '+num(miles)+' mi</div>'+
+       (twin?'<p class="sub warn">The '+esc(twin.name)+' has the same mileage. Check both.</p>':'')+'<div class="milesForm"><button>View</button><button>Change</button></div>'
+     const [open,change]=div.querySelectorAll('button')
+     open.onclick=view
+     change.onclick=()=>{
+       const again=alertRow(r)
+       again.querySelector('[type=button]').remove()
+       div.replaceWith(again)
+       again.querySelector('input').value=miles
+     }
    })
  }
  form.querySelector('[type=button]').onclick=()=>send({skip:true},()=>div.remove())

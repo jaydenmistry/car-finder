@@ -70,9 +70,11 @@ export function dated(listing,now=Date.now()){
   return listing.complete?fillSpecs({...listing,fresh:!!first&&recent(first),drop}):listing
 }
 
-// The mileage someone read off the ad completes a car that arrived without one.
+const sound=miles=>Number.isInteger(miles)&&miles>=1000&&miles<=150000
+// The mileage someone read off the ad completes a car that arrived without one, and a typo in it can be corrected.
 export function withMiles(listing,miles){
-  const row=Number.isInteger(miles)&&lead({...listing,miles})
+  if(listing.complete)return sound(miles)?{...listing,miles}:undefined
+  const row=sound(miles)&&lead({...listing,miles})
   return row?.complete?{...row,seen:listing.seen}:undefined
 }
 
