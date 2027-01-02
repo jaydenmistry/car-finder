@@ -48,6 +48,8 @@ Open **Personal match → How this score works** for a breakdown out of 100. The
 
 **Add VIN** is for ads that don't list one, which is most of Facebook. Open the car and enter the VIN the seller sends you. The app catches most typos, says so when the VIN belongs to a different car, and fills in the engine and transmission. It also connects the car to offers with the same VIN on other sites, so their prices and history warnings show up too. A title you already checked stays checked.
 
+**Remove car** takes a car off every list when its ad is gone or you've ruled it out. It waits under **More → Archived** in case you want it back. If you typed a wrong mileage, tap it in the car's details to correct it.
+
 **More → Direct dealers** opens dealership inventory. Select **Filters → CARFAX link** to isolate dealer-provided reports. The [inventory adapters](inventory.mjs) associate the link with its vehicle on the dealer page. Other listings with the same VIN inherit the link. Any other car with a VIN links to its page on CARFAX, which exists while a dealer lists the car there. Tap the VIN to copy it. Report availability can change.
 
 **Read report text** processes a report you can access in your own browser. The [summary](reports.mjs) checks the VIN when present and looks for common service, owner, mileage, accident and title phrases. Check the original document before acting. Car Finder never requests CARFAX reports automatically or stores pasted report text. Any signed-in member can use **Review records** to share verified findings or place a hold. [Version checks](server.test.mjs) prevent one reviewer from silently overwriting another's changes.
