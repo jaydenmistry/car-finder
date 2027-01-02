@@ -1,23 +1,29 @@
-// Install postal-mime in the separate Email Worker project. Configure the environment as described in DOKPLOY.md.
-import PostalMime from 'postal-mime'
-
+// Forwards mail to your own inbox and hands alert emails to Car Finder, which does the reading.
+// Settings, described in DOKPLOY.md: FORWARD_TO, ALLOWED_SENDERS and CAR_FINDER_ORIGIN as text, CAR_FINDER_ALERT_TOKEN as a secret.
 export default {
-  async email(message,env){
-    const allowed=(env.ALLOWED_SENDERS||'').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean)
-    if(!allowed.includes(message.from.toLowerCase())||message.rawSize>2000000){
-      message.setReject('Unexpected sender or email size')
-      return
+  async email(message, env) {
+    const note = (...text) => console.log('Car Finder:', ...text)
+    const sender = message.from.toLowerCase(), inbox = (env.FORWARD_TO || '').trim()
+    // "@alerts.craigslist.org" allows every address there. Each saved search sends from its own.
+    const allowed = (env.ALLOWED_SENDERS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean)
+      .some(s => s.startsWith('@') ? sender.endsWith(s) : s === sender)
+    const email = allowed && message.rawSize < 1000000 ? await new Response(message.raw).arrayBuffer() : null
+
+    // Deliver first, so a problem with the import never costs you an email.
+    if (!inbox || inbox.toLowerCase() === message.to.toLowerCase()) {
+      note('FORWARD_TO has to be your own inbox')
+      if (!email) return message.setReject('This address is not set up yet.')
+    } else await message.forward(inbox)
+
+    if (!email) return note('forwarded only,', message.from, 'is not in ALLOWED_SENDERS')
+    try {
+      const response = await fetch(new URL('/hooks/alerts', env.CAR_FINDER_ORIGIN), {
+        method: 'POST', body: email, redirect: 'manual', signal: AbortSignal.timeout(10000),
+        headers: { 'Content-Type': 'message/rfc822', Authorization: 'Bearer ' + env.CAR_FINDER_ALERT_TOKEN }
+      })
+      note('import answered', response.status, await response.text())
+    } catch (error) {
+      note('import failed,', error.message)
     }
-    const url=new URL('/hooks/alerts',env.CAR_FINDER_ORIGIN)
-    if(url.protocol!=='https:')throw Error('Set the HTTPS dashboard origin')
-    const parsed=await PostalMime.parse(message.raw)
-    const body=JSON.stringify({text:parsed.text||'',html:parsed.html||''})
-    if(new TextEncoder().encode(body).length>65536){
-      message.setReject('Alert too large. Paste direct listing links instead.')
-      return
-    }
-    const response=await fetch(url,{method:'POST',redirect:'error',body,
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+env.CAR_FINDER_ALERT_TOKEN}})
-    if(!response.ok)throw Error('Alert import failed with status '+response.status)
   }
 }

@@ -10,6 +10,7 @@ import { codeAt, stepAt } from './codes.mjs'
 import { launchPicture, screens } from './app.mjs'
 import { phone } from './tests/phone.mjs'
 import { workerEnv } from './worker-env.mjs'
+import worker from './examples/cloudflare-email-worker.js'
 
 const host='cars.example.com'
 const origin='https://'+host
@@ -27,7 +28,7 @@ async function fixture(t,settings={}){
           cookie:res.headers['set-cookie']?.map(value=>value.split(';')[0]).join('; ')}))
       })
       req.on('error',reject)
-      req.end(body&&JSON.stringify(body))
+      req.end(typeof body==='string'?body:body&&JSON.stringify(body))
     })
   }
   const auth=(action,cookie='',body={})=>call('/auth/'+action,{cookie,origin,'x-car-finder':'auth'},body)
@@ -175,7 +176,8 @@ async function addCode(auth,cookie){
   return secret
 }
 function database(app,sql){
-  const db=new DatabaseSync(join(app.dir,'auth.sqlite'))
+  // The server may be writing at this moment.
+  const db=new DatabaseSync(join(app.dir,'auth.sqlite'),{timeout:5000})
   try{return sql.startsWith('SELECT')?db.prepare(sql).get():db.exec(sql)}finally{db.close()}
 }
 
@@ -588,6 +590,61 @@ test('a VIN from a pasted list is decoded, outlives the next list and is picked 
   assert.equal((await shared()).vins[url].vin,vin)
   const cleared=JSON.parse((await call('/vins',{...headers,'x-car-finder':'vin'},{url,vin:null})).body)
   assert.deepEqual([cleared.vins,cleared.alerts[0].vin],[{},undefined])
+})
+
+test('the sample Worker delivers every email first and only hands over allowed senders',async t=>{
+  const token='fixture'.repeat(6),{app,call}=await fixture(t,{CAR_FINDER_ALERT_TOKEN:token}),mail=await readFile('tests/craigslist-alert.eml','utf8')
+  const {log}=console,realFetch=globalThis.fetch,env={FORWARD_TO:'inbox@example.com',ALLOWED_SENDERS:'me@example.com, @alerts.craigslist.org',CAR_FINDER_ORIGIN:origin,CAR_FINDER_ALERT_TOKEN:token}
+  const deliver=async(from,settings)=>{
+    const steps=[],notes=[]
+    console.log=(...text)=>notes.push(text.join(' '))
+    globalThis.fetch=async(url,{method,headers,body})=>{
+      assert.deepEqual([String(url),method],[origin+'/hooks/alerts','POST'])
+      steps.push('import')
+      const answer=await call('/hooks/alerts',{'content-type':headers['Content-Type'],authorization:headers.Authorization},Buffer.from(body).toString())
+      return new Response(answer.body,{status:answer.code})
+    }
+    try{await worker.email({from,to:'cars@example.org',raw:new Response(mail).body,rawSize:mail.length,forward:async to=>steps.push('inbox '+to),setReject:reason=>steps.push('rejected')},{...env,...settings})}
+    finally{Object.assign(console,{log});globalThis.fetch=realFetch}
+    return [steps,notes.join('; ')]
+  }
+  const sender='ss-123+cars=example.org@alerts.craigslist.org'
+  assert.deepEqual(await deliver(sender),[['inbox inbox@example.com','import'],'Car Finder: import answered 200 {"received":4,"complete":1}'])
+  for(const stranger of ['someone@example.net','x@alerts.craigslist.org.example.net','alerts.craigslist.org'])assert.deepEqual((await deliver(stranger))[0],['inbox inbox@example.com'],stranger)
+  assert.match((await deliver(sender,{CAR_FINDER_ALERT_TOKEN:'wrong'}))[1],/import answered 403/)
+  assert.match((await deliver(sender,{CAR_FINDER_ORIGIN:undefined}))[1],/import failed/)
+  // Without a place to deliver to, alerts still import and everything else goes back to its sender.
+  const lost=await deliver(sender,{FORWARD_TO:' '})
+  assert.deepEqual(lost[0],['import'])
+  assert.match(lost[1],/FORWARD_TO has to be your own inbox/)
+  assert.deepEqual((await deliver('someone@example.net',{FORWARD_TO:'cars@example.org'}))[0],['rejected'])
+  assert.equal(database(app,'SELECT count(*) AS ads FROM alerts').ads,4)
+})
+
+test('cars from an alert wait for their mileage, can be skipped and keep up with later emails',async t=>{
+  const token='fixture'.repeat(6),{app,call,github}=await fixture(t,{CAR_FINDER_ALERT_TOKEN:token}),mail=await readFile('tests/craigslist-alert.eml','utf8')
+  const arrive=(text=mail)=>call('/hooks/alerts',{authorization:'Bearer '+token,'content-type':'message/rfc822'},text)
+  assert.equal((await call('/hooks/alerts',{'content-type':'message/rfc822'},mail)).code,403)
+  assert.equal((await arrive('x'.repeat(1000001)).catch(()=>({code:400}))).code,400)
+  assert.deepEqual(JSON.parse((await arrive()).body),{received:4,complete:1})
+  const {cookie}=await github('owner'),headers={cookie,origin,'x-car-finder':'alerts'}
+  const ads=async()=>Object.fromEntries(JSON.parse((await call('/shared',{cookie})).body).alerts.map(r=>[r.name?.split(' ')[1]||'unnamed',r]))
+  const first=await ads()
+  assert.deepEqual([first.Acura.complete,first.Lexus.complete,first.Honda.complete],[true,undefined,undefined])
+  assert.doesNotMatch(JSON.stringify(first),/private-token|unsubscribe|BEAUTIFUL/)
+  const url=first.Lexus.url,finish=(body,extra)=>call('/alerts',{...headers,...extra},body)
+  assert.equal((await finish({url,miles:88000},{cookie:''})).code,401)
+  assert.equal((await finish({url,miles:88000},{origin:'https://other.example.com'})).code,403)
+  for(const miles of [180000,12,'88000',undefined])assert.equal((await finish({url,miles})).code,400,String(miles))
+  for(const other of [first.Acura.url,'https://www.craigslist.org/view/d/none/abc',undefined])assert.equal((await finish({url:other,miles:88000})).code,404)
+  assert.equal((await finish({url,miles:88000})).code,200)
+  assert.equal((await finish({url:first.Honda.url,skip:true})).code,200)
+  // The next email lists the same cars again. The finished one only takes its new price, and the skipped one stays away.
+  await arrive(mail.replaceAll('$16,500','$15,900'))
+  await app.restart()
+  const later=await ads()
+  assert.deepEqual([later.Lexus.complete,later.Lexus.miles,later.Lexus.price,later.Lexus.drop,later.Lexus.group],[true,88000,15900,600,'owners'])
+  assert.deepEqual([later.Honda,later.unnamed.complete],[undefined,undefined])
 })
 
 test('a pasted list goes in at once, and only its later price drops are news',async t=>{

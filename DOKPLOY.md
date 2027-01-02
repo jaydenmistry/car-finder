@@ -88,9 +88,9 @@ Each car links back to the dashboard. Select the **Updated** time on the dashboa
 Forwarding saves you the work of copying new ads from Craigslist or Autotrader emails. Your mail service sends just the chosen alerts to Car Finder. The app needs no mailbox password. You can skip forwarding entirely and use **Owners → Paste alert**, which adds every car in a pasted list that has a price, mileage and city next to its link.
 
 1. Generate a private token with `openssl rand -hex 32`. Set `CAR_FINDER_ALERT_TOKEN` in Dokploy and redeploy. Leave it empty to disable the endpoint. Tokens shorter than 32 characters are rejected.
-2. Use an inbound email service that can send an authenticated HTTPS POST. The destination is `/hooks/alerts` on your Car Finder origin. Set `Authorization: Bearer <token>` and `Content-Type: application/json`. Keep the token out of URLs and source control.
-3. Forward only saved searches to this destination. A valid request contains a JSON string field named `text` or `html`, or a structured `listings` array like the example below. The response reports the counts `received` and `complete`. A successful request with zero matches usually means the email contains tracking redirects. Open the original ads in your browser and copy the final links.
-4. Check **Owners → Email alerts** after the next dashboard poll. Complete ads with a recognized local city, year, make, price and mileage appear under **Private owners** or **Unreviewed**. Partial alerts let you fill the missing fields locally. Verify the seller, price and title before sharing a review.
+2. Use an inbound email service that can send an authenticated HTTPS POST. The destination is `/hooks/alerts` on your Car Finder origin. Set `Authorization: Bearer <token>`. Keep the token out of URLs and source control.
+3. Forward only saved searches to this destination. Send the original email with `Content-Type: message/rfc822` and the app reads it. Services that parse email themselves can send JSON with a field named `text` or `html`, or a structured `listings` array like the example below. The response reports the counts `received` and `complete`. A successful request with zero matches usually means the email contains tracking redirects. Open the original ads in your browser and copy the final links.
+4. Check **Owners → Email alerts** after the next dashboard poll. Complete ads with a recognized local city, year, make, price and mileage appear under **Private owners** or **Unreviewed**. Craigslist alerts never include the mileage, so those cars wait there until you open the ad and type it in. **Skip** hides the ones you don't want, even when a later alert repeats them. Verify the seller, price and title before sharing a review.
 
 ```json
 {
@@ -105,9 +105,18 @@ Forwarding saves you the work of copying new ads from Craigslist or Autotrader e
 }
 ```
 
-For Cloudflare, create a separate [Email Worker](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/), install `postal-mime` in that Worker project and use the [sample handler](examples/cloudflare-email-worker.js). Configure `CAR_FINDER_ORIGIN` with the HTTPS origin, `ALLOWED_SENDERS` with comma-separated envelope sender addresses, and the same `CAR_FINDER_ALERT_TOKEN` as a Worker secret. Route a dedicated alert address to that Worker. Restrict the mailbox rule to expected alerts. Treat incoming ads as unverified.
+For Cloudflare, create a separate [Email Worker](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/), choose **Edit code** and paste the [sample handler](examples/cloudflare-email-worker.js). It has no dependencies. Then open **Settings → Variables and Secrets**, add these and deploy:
 
-The webhook accepts up to 64 KiB and 50 distinct supported direct links per request. It never follows email links. Only selected listing fields are written to SQLite. Alerts are shared with all members and retained for up to 30 days, capped at 500 ads. Shared checks stay attached to the VIN or listing URL after an alert expires. A VIN that came with an ad, or that someone added to it, stays with the listing URL, so a later alert without one doesn't remove it. Token rotation requires updating both endpoints.
+| Name | Type | Value |
+| --- | --- | --- |
+| `CAR_FINDER_ORIGIN` | Text | The HTTPS address of your dashboard |
+| `FORWARD_TO` | Text | Your own inbox. It has to be a verified destination in Email Routing and can't be the alert address itself. |
+| `ALLOWED_SENDERS` | Text | Senders whose ads are imported, separated by commas. An entry such as `@alerts.craigslist.org` covers every address there, which Craigslist needs because each saved search sends from its own. |
+| `CAR_FINDER_ALERT_TOKEN` | Secret | The same token as in Dokploy |
+
+Route a dedicated alert address to that Worker. Every email still reaches your inbox, and only allowed senders are imported. The Worker logs one line per email that starts with `Car Finder:` and says what happened. Treat incoming ads as unverified.
+
+The webhook accepts an email of up to 1 MB or 64 KiB of JSON, with up to 50 distinct supported direct links per request. It never follows email links. Only selected listing fields are written to SQLite. Alerts are shared with all members and retained for up to 30 days, capped at 500 ads. Shared checks stay attached to the VIN or listing URL after an alert expires. A VIN that came with an ad, or that someone added to it, stays with the listing URL, so a later alert without one doesn't remove it. Token rotation requires updating both endpoints.
 
 ## Operation
 
