@@ -48,9 +48,11 @@ function historyText(r){
 function field(label,value,cls=''){
  return '<div><dt>'+label+'</dt><dd class="'+cls+'">'+esc(value??'Not listed')+'</dd></div>'
 }
-const vinField=vin=>vin?'<div><dt>VIN</dt><dd><button class="copyVin" data-copy="'+esc(vin)+'" aria-label="Copy VIN '+esc(vin)+'" title="Copy VIN"><span>'+esc(vin)+'</span>'+icon('copy')+'</button></dd></div>':field('VIN')
+const vinField=({vin},open)=>vin?'<div><dt>VIN</dt><dd><button class="copyVin" data-copy="'+esc(vin)+'" aria-label="Copy VIN '+esc(vin)+'" title="Copy VIN"><span>'+esc(vin)+'</span>'+icon('copy')+'</button></dd></div>':
+ open?'<div><dt>VIN</dt><dd><button class="copyVin" data-vin><span>Add VIN</span>'+icon('plus')+'</button></dd></div>':field('VIN')
 function notes(r){
  const warnings=[...(r.warnings||[])]
+ if(r.vinCar)warnings.push('This VIN belongs to a '+r.vinCar+', which doesn’t match the ad. Ask the seller why.')
  if(r.sold)warnings.push('Reported sold. This listing is archived.')
  else if(r.inactive)warnings.push('Missing from recent scans. Check availability.')
  if(r.checks?.flagged)warnings.push('A reviewer placed this car on hold.')
@@ -88,7 +90,7 @@ function renderSpecs(loading=false,miss=false){
    '<h2 id="vehicleTitle">'+esc(r.name)+'</h2><div class="ask"><strong>'+money(r.price)+'</strong>'+badge(r)+'</div>'+(feeNote(r)?'<p class="sub feeNote">'+feeNote(r)+'</p>':'')+
    '<dl class="keyFacts">'+field('Trim',trim)+field('Engine',engine)+
    field('Horsepower',r.hp?num(r.hp)+' hp'+(r.hpSource?' · Factory rating':''):null)+field('Mileage',num(r.miles)+' mi')+
-   field('Title',titleText(r),risks?'danger':r.clean||r.verified?'good':'warn')+vinField(r.vin)+'</dl>'+
+   field('Title',titleText(r),risks?'danger':r.clean||r.verified?'good':'warn')+vinField(r,!transient&&canSetVin(original))+'</dl>'+
    (todo?'<div class="nextStep"><p>One check away from Best matches.</p><button class="primary" '+(todo==='title'?'data-verify>Verify title':'data-checks>Check repair receipts')+'</button></div>':'')+
    '<p class="loadNote" role="status">'+esc(sub)+'</p>'+
    (transient?'':reliabilityPanel(original)+rankPanel(original))+
@@ -151,6 +153,15 @@ async function loadExtra(row,version){
    if(version===detailVersion&&drawer.open)renderSpecs(false,true)
  }
 }
+// Show the open car again after its VIN changed, at the same place on the page.
+function refreshCar(){
+ if(!drawer.open||transient)return
+ const place=$('detailScroll').scrollTop
+ detailRows=detailRows.map(findCar)
+ showCar(detailIndex)
+ $('detailScroll').scrollTop=place
+ $('specs').querySelector('.copyVin')?.focus({preventScroll:true})
+}
 function openListing(rows,index,temporary=false){
  detailRows=[...rows];transient=temporary
  openerURL=detailRows[index].url
@@ -165,7 +176,8 @@ function openLinked(){
  let key=''
  try{if(location.hash.startsWith('#car='))key=decodeURIComponent(location.hash.slice(5))}catch{}
  if(!key)return
- const offers=sortMatches(all().filter(r=>vehicleKey(r)===key)),row=offers.find(active)||offers[0]
+ // A link from before the VIN was known still names the ad.
+ const offers=sortMatches(all().filter(r=>vehicleKey(r)===key||'ad:'+r.url===key)),row=offers.find(active)||offers[0]
  history.replaceState(null,'',location.pathname+location.search)
  if(!row)return toast('That car is no longer tracked.')
  if(drawer.open)closeListing()
@@ -226,6 +238,7 @@ drawer.onclick=e=>{
  if(b.hasAttribute('data-report'))return readReport(detail)
  if(transient)return
  if(b.hasAttribute('data-checks'))return editRecords(detailRows[detailIndex],detail)
+ if(b.hasAttribute('data-vin'))return editVin(detailRows[detailIndex],()=>{$('modal').close();refreshCar()})
  const r=detail,u=r.url
  if(b.hasAttribute('data-draft'))return draftMessage(r)
  if(b.hasAttribute('data-pin')){

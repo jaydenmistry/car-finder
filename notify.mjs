@@ -1,4 +1,4 @@
-import {applyChecks,compareAsks,fairGap,openCheck,rank,shortlist,sortMatches,titleRisk,vehicleKey} from './ranking.mjs'
+import {applyChecks,compareAsks,fairGap,openCheck,rank,shortlist,sortMatches,titleRisk,vehicleKey,withVins} from './ranking.mjs'
 
 // Alerts go to one Discord channel. The webhook link is a password, so it never appears in a log.
 export function discordWebhook(value){
@@ -14,10 +14,10 @@ const webLink=url=>url.replace(/[()\s]/g,c=>'%'+c.charCodeAt(0).toString(16).pad
 const labels={best:'New best match',check:'Needs a check',drop:'Price drop',gone:'No longer listed'}
 const colors={best:0x92f9d3,check:0xffca90,drop:0x7cc7ff,gone:0x83919d}
 
-// The hosted list as the owner sees it, with shared checks applied.
-export function hostedRows(rows,{checks,alerts}){
+// The hosted list as the owner sees it, with added VINs and shared checks applied.
+export function hostedRows(rows,{checks,alerts,vins}){
   const listed=new Map()
-  for(const row of [...rows,...alerts.filter(r=>r.complete)])
+  for(const row of withVins([...rows,...alerts.filter(r=>r.complete)],vins))
     if(!listed.has(row.url))listed.set(row.url,applyChecks(row,checks[vehicleKey(row)]))
   return compareAsks([...listed.values()])
 }

@@ -68,6 +68,9 @@ export function openAccounts(ownerID){
     CREATE TABLE IF NOT EXISTS alerts(
       url TEXT PRIMARY KEY, listing TEXT NOT NULL, received INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS vins(
+      url TEXT PRIMARY KEY, vin TEXT NOT NULL, facts TEXT, added INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS notices(
       key TEXT PRIMARY KEY, kind TEXT NOT NULL, price INTEGER NOT NULL, sent INTEGER NOT NULL
     );
@@ -110,6 +113,25 @@ export function openAccounts(ownerID){
     JOIN accounts a ON a.id=s.account WHERE s.hash=? AND expires>? AND origin=?`,digest(token),Date.now(),origin)
   const setupAccount=(hash,origin)=>owner && one(
     'SELECT account FROM setup WHERE hash=? AND expires>? AND origin=?',hash,Date.now(),origin)?.account
+  // VINs from people are kept apart from the ads, so the next list or scan without one cannot lose them.
+  // What someone checked on the ad moves to its VIN. A hold on either one stays.
+  function keepVin(url,vin,facts=null){
+    run('INSERT OR REPLACE INTO vins VALUES(?,?,?,?)',url,vin,facts&&JSON.stringify(facts),Date.now())
+    const [ad,car]=['ad:'+url,'vin:'+vin].map(key=>one('SELECT * FROM reviews WHERE vehicle=?',key))
+    if(!ad)return
+    let kept=ad.facts
+    if(car){
+      const a=JSON.parse(ad.facts),b=JSON.parse(car.facts),either=key=>!!(a[key]||b[key])
+      const flagged=either('flagged'),clean=!flagged&&either('clean')
+      kept=JSON.stringify({service:either('service'),minor:either('minor'),clean,flagged,proof:clean?(b.clean?b:a).proof:undefined})
+    }
+    run('INSERT OR REPLACE INTO reviews VALUES(?,?,?)','vin:'+vin,kept,Math.max(Date.now(),(car?.updated||0)+1))
+    run('DELETE FROM reviews WHERE vehicle=?','ad:'+url)
+  }
+  transaction(()=>{
+    for(const r of all("SELECT url,json_extract(listing,'$.vin') AS vin FROM alerts"))
+      if(r.vin&&!one('SELECT 1 FROM vins WHERE url=?',r.url))keepVin(r.url,r.vin)
+  })
   return {
     owner,session,keys,setupAccount,
     // Updates from the single server are visible to all active sessions on their next poll.
@@ -118,8 +140,28 @@ export function openAccounts(ownerID){
       if(run('DELETE FROM alerts WHERE received<?',Date.now()-30*86400000).changes)version=nonce()
       return {
         checks:Object.fromEntries(all('SELECT * FROM reviews').map(r=>[r.vehicle,{...JSON.parse(r.facts),updated:r.updated}])),
-        alerts:all('SELECT listing FROM alerts ORDER BY received DESC').map(r=>dated(JSON.parse(r.listing)))
+        alerts:all('SELECT listing FROM alerts ORDER BY received DESC').map(r=>dated(JSON.parse(r.listing))),
+        vins:Object.fromEntries(all('SELECT * FROM vins').map(r=>[r.url,{...JSON.parse(r.facts||'{}'),vin:r.vin}]))
       }
+    },
+    // Replacing or removing a VIN also drops what was checked with it, unless another ad carries the same one.
+    setVin(url,vin,facts,elsewhere){
+      version=nonce()
+      transaction(()=>{
+        const old=one('SELECT vin FROM vins WHERE url=?',url)?.vin
+        if(old&&old!==vin){
+          if(!elsewhere)run('DELETE FROM reviews WHERE vehicle=?','vin:'+old)
+          run('DELETE FROM vins WHERE url=?',url)
+          run("UPDATE alerts SET listing=json_remove(listing,'$.vin') WHERE url=?",url)
+        }
+        if(vin)keepVin(url,vin,facts)
+      })
+    },
+    // New VINs nobody has looked up yet. One the decoder does not know is left alone after that.
+    undecoded:()=>all('SELECT DISTINCT vin FROM vins WHERE facts IS NULL AND added>?',Date.now()-2*86400000).map(r=>r.vin),
+    describeVin(vin,facts){
+      version=nonce()
+      run('UPDATE vins SET facts=? WHERE vin=? AND facts IS NULL',JSON.stringify(facts),vin)
     },
     review(key,facts,expected){
       return transaction(()=>{
@@ -143,6 +185,7 @@ export function openAccounts(ownerID){
           if(r.price&&prices.at(-1)?.price!==r.price)prices.push({at,price:r.price})
           const track={first:old?.track?.first||at,last:at,prices}
           run('INSERT OR REPLACE INTO alerts VALUES (?,?,?)',r.url,JSON.stringify({...r,track}),Date.now())
+          if(r.vin&&!one('SELECT 1 FROM vins WHERE url=?',r.url))keepVin(r.url,r.vin)
         }
         run('DELETE FROM alerts WHERE url IN (SELECT url FROM alerts ORDER BY received DESC LIMIT -1 OFFSET 500)')
       })

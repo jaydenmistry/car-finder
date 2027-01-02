@@ -9,6 +9,14 @@ const users={
   member:{login:'Guest',id:202},
   unknown:{login:'Other',id:303}
 }
+// What the VIN decoder knows. The last twelve characters are made up.
+const sedan={BodyClass:'Sedan/Saloon'}
+const decodes={
+  '19UUB5F5XMA016123':{...sedan,Make:'ACURA',Model:'TLX',ModelYear:'2021',Trim:'TLX TECH A',DisplacementL:'2.0',EngineCylinders:'4',Turbo:'Yes'},
+  '1N4AA6AP4HC400000':{...sedan,Make:'NISSAN',Model:'Maxima',ModelYear:'2017',Trim:'SL',DisplacementL:'3.5',EngineCylinders:'6',TransmissionStyle:'Continuously Variable Transmission (CVT)'},
+  '1N4AL3AP5GC400000':{...sedan,Make:'NISSAN',Model:'Altima',ModelYear:'2016',Trim:'S',DisplacementL:'2.5',EngineCylinders:'4'},
+  'JTHBE1BL3EA000002':{...sedan,Make:'LEXUS',Model:'GS',ModelYear:'2014',Trim:'350',DisplacementL:'3.5',EngineCylinders:'6',DriveType:'RWD/Rear-Wheel Drive'}
+}
 globalThis.fetch=async (input,options)=>{
   const url=String(input)
   if(url==='https://github.com/login/oauth/access_token'){
@@ -28,8 +36,7 @@ globalThis.fetch=async (input,options)=>{
     return new Response(null,{status:204})
   }
   if(url.startsWith('https://vpic.nhtsa.dot.gov/')){
-    const VIN=options.body.get('data')
-    return Response.json({Results:VIN==='19UUB5F5XMA016123'?[{VIN,Make:'ACURA',Model:'TLX',ModelYear:'2021',Trim:'TLX TECH A',DisplacementL:'2.0',EngineCylinders:'4',Turbo:'Yes',BodyClass:'Sedan/Saloon'}]:[]})
+    return Response.json({Results:options.body.get('data').split(';').filter(VIN=>decodes[VIN]).map(VIN=>({VIN,...decodes[VIN]}))})
   }
   if(url.startsWith('https://web.push.apple.com/')){
     appendFileSync(join(process.env.CAR_FINDER_DATA_DIR,'push.log'),JSON.stringify({url,body:Buffer.from(options.body).toString('base64url')})+'\n')

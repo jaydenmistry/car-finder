@@ -1,7 +1,7 @@
 import {timingSafeEqual} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {cityDistance} from './location.mjs'
-import {listingLink,japanese,redFlag,searchMiles} from './rules.mjs'
+import {listingLink,japanese,realVin,redFlag,searchMiles} from './rules.mjs'
 import {fillSpecs} from './specs.mjs'
 import {inBudget} from './cars.mjs'
 
@@ -65,7 +65,7 @@ function fragments(message){
     const name=match?.[0].split(/ (?:price|mileage|miles|in|for|at|\d{4,})\b/i)[0].trim()
     fields.push({url:links[0],name,city,price:number(plain.match(/\$\s*([\d,]+)/)?.[1]),
       miles:number(plain.match(/\b([\d,]+)\s*(?:mi|miles)\b/i)?.[1]),
-      vin:plain.match(/\b[A-HJ-NPR-Z0-9]{17}\b/)?.[0],owner:/\b(?:private seller|for sale by owner)\b/i.test(plain)})
+      vin:plain.toUpperCase().match(/\b[A-HJ-NPR-Z0-9]{17}\b/g)?.find(realVin),owner:/\b(?:private seller|for sale by owner)\b/i.test(plain)})
   }
   return fields
 }

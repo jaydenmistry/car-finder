@@ -220,6 +220,12 @@ figure button[data-photo="-1"]{left:15px}
 #vinNote:empty{display:none}
 #vinNote{margin:0}
 #vinNote button{min-height:34px;margin-left:6px;padding:5px 12px}
+#vinForm input{text-transform:uppercase;letter-spacing:.05em}
+#vinForm input::placeholder{text-transform:none;letter-spacing:0}
+#vinStatus{min-height:1.5em;margin:8px 0 0}
+#content #vinStatus.good{color:var(--mint)}
+#content #vinStatus.warn{color:var(--gold)}
+#giveVin svg{width:16px;height:16px;color:var(--mint)}
 .boxHead{display:flex;align-items:center;justify-content:space-between;min-height:36px}
 #clearText{min-height:34px;padding:5px 12px;font-size:14px}
 dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 22px}
@@ -229,6 +235,7 @@ dd{font-weight:560;line-height:1.32}
 #vehicle .copyVin{position:relative;min-height:0;padding:0;gap:7px;border:0;background:none;font-size:inherit;font-weight:inherit;line-height:inherit;text-align:left;white-space:nowrap}
 #vehicle .copyVin::before{content:'';position:absolute;inset:-9px -8px}
 .copyVin svg{width:15px;height:15px;color:var(--mint)}
+#vehicle .copyVin[data-vin]{color:var(--mint)}
 #vehicle .copied,.copied{color:var(--mint)}
 #specs section{padding-top:21px;border-top:1px solid var(--line);margin-top:22px}
 #specs section h3{font-size:19px;font-weight:600;letter-spacing:-.012em;margin-bottom:10px}

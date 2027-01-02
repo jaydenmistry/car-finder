@@ -4,6 +4,7 @@ import { createPush } from './push.mjs'
 import { installTags,manifest } from './app.mjs'
 import { parseAlerts,webhookAllowed } from './alerts.mjs'
 import { vehicleKey,titleRisk } from './ranking.mjs'
+import { realVin } from './rules.mjs'
 import { files } from './paths.mjs'
 import { workerEnv } from './worker-env.mjs'
 import { listingDetails } from './listing.mjs'
@@ -18,7 +19,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { build, snapshot } from './build.mjs'
 import { readOr } from './track.mjs'
-import { lookupVin,validVin } from './specs.mjs'
+import { lookupVin,lookupVins,validVin } from './specs.mjs'
 
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const port=Number(process.env.CAR_FINDER_PORT||8426)
@@ -90,6 +91,20 @@ function hush(rows){
     }
   }).catch(error=>console.error('Could not note the pasted cars.',error.message))
 }
+// The lookup someone just saw is kept for the moment they save it.
+const decoded=new Map()
+const vinFacts=({name,vin,...facts}={})=>({...facts,car:name})
+// VINs from a pasted list, and any saved while the decoder was down, get their engine and model here.
+let describing=false
+async function describe(){
+  if(describing)return
+  describing=true
+  try{
+    for(let vins;(vins=accounts.undecoded().slice(0,50)).length;)
+      for(const [vin,car] of await lookupVins(vins))accounts.describeVin(vin,vinFacts(car))
+  }catch(error){console.warn('VIN decoder',error.message)}
+  describing=false
+}
 function tell(warning){
   if(!accounts.owner)return
   if(discord)messages=messages.then(async()=>{
@@ -119,6 +134,7 @@ function check(){
     busy=false;failed=code!==0
     misses=failed?misses+1:0
     console.log('Check completed',new Date().toISOString(),code)
+    describe()
     tell()
     if(misses===3)tell('Car Finder could not finish its last three scans. The dashboard is showing older results. Check the container logs.')
   })
@@ -158,7 +174,7 @@ const server=createServer(async (req,res)=>{
       let message
       try{message=await readJSON(req)}catch{return send(400,{})}
       const rows=parseAlerts(message)
-      if(rows.length){accounts.importAlerts(rows);tell()}
+      if(rows.length){accounts.importAlerts(rows);describe();tell()}
       return send(200,{received:rows.length,complete:rows.filter(r=>r.complete).length})
     }
     if(path.startsWith('/auth/'))return await auth.handle(req,res,send)
@@ -183,7 +199,7 @@ const server=createServer(async (req,res)=>{
       const {url,service,minor,clean,flagged,version,proof}=update
       if(typeof url!=='string'||![service,minor,clean,flagged].every(v=>typeof v==='boolean')||!Number.isSafeInteger(version)||
         proof!==undefined&&!['report','nmvtis','paper'].includes(proof))return send(400,{})
-      const row=(await snapshot()).rows.find(r=>r.url===url)||accounts.shared().alerts.find(r=>r.complete&&r.url===url)
+      const row=(await listed()).find(r=>r.url===url)
       if(!row||row.inactive||row.sold||vehicleKey(row)!==update.key)return send(404,{})
       if(minor&&(row.accidents!==1||row.serious)||((clean||minor)&&(row.group==='avoid'||titleRisk(row))))return send(400,{})
       if(!accounts.review(update.key,{service,minor,clean,flagged,proof:clean?proof:undefined},version))return send(409,{})
@@ -202,10 +218,30 @@ const server=createServer(async (req,res)=>{
       let vin
       try{({vin}=await readJSON(req))}catch{return send(400,{})}
       if(!validVin(vin))return send(400,{})
+      if(decoded.has(vin))return send(200,decoded.get(vin))
       if(Date.now()<nextVin)return send(429,{})
       nextVin=Date.now()+1000
-      const car=await lookupVin(vin).catch(()=>null)
-      return car?send(200,car):send(404,{})
+      let car
+      try{car=await lookupVin(vin)}catch{return send(502,{})}
+      if(!car)return send(404,{})
+      if(decoded.size>200)decoded.clear()
+      decoded.set(vin,car)
+      return send(200,car)
+    }
+    if(path==='/vins'&&req.method==='POST'){
+      if(req.headers.origin!==origin||req.headers['x-car-finder']!=='vin')return send(403,{})
+      let body
+      try{body=await readJSON(req)}catch{return send(400,{})}
+      const {url,vin}=body
+      if(typeof url!=='string'||vin!==null&&!realVin(vin))return send(400,{})
+      const rows=await listed(),row=rows.find(r=>r.url===url)
+      // A VIN that came from the site itself stays as it is.
+      if(!row||row.inactive||row.sold||(row.vin||!vin)&&!row.vinAdded)return send(404,{})
+      const car=decoded.get(vin)
+      accounts.setVin(url,vin,car&&vinFacts(car),rows.some(r=>r.url!==url&&r.vin===row.vin))
+      if(!car)describe()
+      hush([row])
+      return send(200,{...accounts.shared(),version:accounts.sharedVersion()})
     }
     if(path==='/paste'&&req.method==='POST'){
       if(req.headers.origin!==origin||req.headers['x-car-finder']!=='paste')return send(403,{})
@@ -215,6 +251,7 @@ const server=createServer(async (req,res)=>{
       if(body.add!==true)return send(200,{rows})
       const ready=rows.filter(r=>r.complete)
       accounts.importAlerts(ready)
+      describe()
       hush(ready)
       return send(200,{added:ready.length,...accounts.shared(),version:accounts.sharedVersion()})
     }
@@ -282,6 +319,7 @@ server.listen(port,host,()=>{
   console.log('Car Finder listening on '+origin)
   function schedule(){if(Date.now()-lastAttempt>=hour)check()}
   schedule()
+  describe()
   if(!busy)tell()
   const timer=setInterval(schedule,15000)
   // Let an in-flight refresh finish writing the volume and release its lock.

@@ -212,6 +212,34 @@ try{
   await page.tap('#close')
   await still()
 
+  // The seller's VIN can be added later. Typos and another car's VIN show before anything is saved.
+  await page.tap('#pasteAlert')
+  await page.fill('#alertText',maxima)
+  await page.tap('#adLinks .primary')
+  await still()
+  await page.locator('article',{hasText:'2017 Nissan Maxima'}).locator('.open').tap()
+  const typed=async(text,answer,button)=>{
+    await page.fill('#vinForm input',text)
+    await page.waitForFunction(answer=>document.getElementById('vinStatus').textContent.includes(answer),answer)
+    const save=page.locator('#vinForm .primary')
+    assert.deepEqual([await save.innerText(),await save.isEnabled()],button?[button,true]:['Save VIN',false],text)
+  }
+  await page.locator('#specs [data-vin]').tap()
+  await typed(its.slice(0,9),'9 of 17 characters')
+  await typed(its.slice(0,16)+'1','isn’t a valid VIN')
+  await typed('1N4AL3AP5GC400000','belongs to a 2016 Nissan Altima S','Save anyway')
+  await page.waitForTimeout(1000)
+  await typed('vin '+its.toLowerCase(),'This is a 2017 Nissan Maxima SL, 3.5L 6-cylinder','Save VIN')
+  await page.tap('#vinForm .primary')
+  await page.waitForFunction(vin=>document.querySelector('#specs .copyVin')?.dataset.copy===vin,its)
+  assert.match(await page.innerText('#specs'),/3\.5L 6-cylinder[\s\S]*See it on CARFAX/)
+  assert.ok(await page.evaluate(vin=>location.hash.endsWith(vin),its))
+  await page.locator('#specs section [data-vin]').tap()
+  await page.tap('#dropVin')
+  await page.waitForFunction(()=>document.querySelector('#specs .copyVin')?.textContent==='Add VIN')
+  await page.tap('#closeCar')
+  await still()
+
   // Without a connection the last list still opens. Logging out removes it.
   await page.waitForFunction(async()=>(await (await caches.open('pages')).keys()).length===1)
   await page.locator('#mainNav [data-nav="discover"]').tap()

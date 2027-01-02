@@ -60,6 +60,21 @@ export function listingLink(input){
   return null
 }
 
+// A VIN as people type or paste it. The letters I, O and Q are never used, so they stand for 1 and 0.
+export function typedVin(text){
+  const upper=String(text??'').toUpperCase()
+  return upper.match(/\b[A-HJ-NPR-Z0-9]{17}\b/)?.[0]||
+    upper.replace(/^\W*VIN\b/,'').replace(/[^A-Z0-9]/g,'').replace(/[OQ]/g,'0').replaceAll('I','1')
+}
+// The ninth character is worked out from the other sixteen, so nearly every typo shows.
+const vinWeights=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2]
+const vinValue=c=>/\d/.test(c)?+c:'ABCDEFGH'.indexOf(c)+1||'JKLMN.P.R'.indexOf(c)+1||'.STUVWXYZ'.indexOf(c)+1
+export function realVin(vin){
+  if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin||''))return false
+  const rest=[...vin].reduce((sum,c,i)=>sum+vinValue(c)*vinWeights[i],0)%11
+  return vin[8]===(rest===10?'X':String(rest))
+}
+
 // Prefer structured specs. Never decode a model number as engine displacement.
 export function listingSpecs(row){
   const value=x=>typeof x==='string'&&!/^(unknown|n\/a)$/i.test(x.trim())?x.trim():''

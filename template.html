@@ -90,7 +90,7 @@ const anchor=(url,label,cls='')=>/^https:\/\//.test(url)?'<a class="'+cls+'" hre
 
 /*LISTINGS*/
 const stamp=s=>s?new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'never'
-let shared={checks:{},alerts:[]},apiUsage=null,alertsEnabled=false
+let shared={checks:{},alerts:[],vins:{}},apiUsage=null,alertsEnabled=false
 let layout='grid',tab='best', saved=[], custom=[], owners=[], confirmed=[], storage=true, shown=[], hasApi=false, discord='off', pushKey=''
 let savesVersion=0, unsent=false, sending=null
 const storageKey=profile?'carfinder-v2-'+profile.id:'carfinder-v1'
@@ -156,7 +156,7 @@ async function syncSaves(version){
 function all(){
  if(combined)return combined
  const rows=new Map()
- for(const r of [...data.rows,...shared.alerts.filter(x=>x.complete),...custom]){
+ for(const r of withVins([...data.rows,...shared.alerts.filter(x=>x.complete),...custom],shared.vins)){
    if(rows.has(r.url))continue
    const row=applyChecks(r,shared.checks[vehicleKey(r)])
    const owner=row.owner||owners.includes(row.url)

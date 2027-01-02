@@ -1,6 +1,6 @@
 import { readFile, writeFile, rename } from 'node:fs/promises'
 import { fillSpecs } from './specs.mjs'
-import { titleRisk } from './ranking.mjs'
+import { shareFacts } from './ranking.mjs'
 export const load=async name=>JSON.parse(await readFile(name,'utf8'))
 export async function save(name,obj){
   const tmp=name+'.'+process.pid+'.tmp'
@@ -94,54 +94,13 @@ export function view(state,reviewed,specs={}){
     // Nothing confirms a reviewed ad that no scan has ever found. Let it go after a month.
     if(!row.track && state.updated && age(row.seen)>30*day)row.inactive=true
   }
-  // One vehicle can have several independent asking prices. Share history signals and direct links.
   const vehicles=new Map()
   for(const row of rows.values()){
     if(!row.vin)continue
     if(!vehicles.has(row.vin))vehicles.set(row.vin,[])
     vehicles.get(row.vin).push(row)
   }
-  for(const offers of vehicles.values()){
-    if(offers.length<2)continue
-    const direct=offers.find(r=>r.direct&&!r.inactive)
-    const report=offers.find(r=>r.carfax&&!r.inactive)
-    const evidence=offers.filter(r=>r.accidents>0||r.damage||r.group==='avoid'||r.sold)
-      .map(r=>({...r,original:r}))
-    for(const row of offers){
-      const others=offers.filter(r=>r!==row)
-      const risk=evidence.find(r=>r.original!==row&&
-        !(r.accidents===1&&row.accidents===1&&!r.serious&&!r.sold&&r.group!=='avoid'))
-      if(risk){
-        // A single accident stays reviewable everywhere. Anything worse keeps every offer out.
-        const single=risk.accidents===1&&!risk.damage&&!risk.serious&&!risk.sold&&risk.group!=='avoid'
-        if(single&&!(row.accidents>1))row.accidents=1
-        else{
-          if(risk.damage||risk.accidents>0)row.damage=true
-          row.group='avoid'
-        }
-        row.note='Same VIN on '+risk.source+': '+(risk.accidents>0?risk.accidents+' reported accident(s).':'History or availability warning.')+' '+row.note
-      }
-      if(direct&&row!==direct)row.dealerUrl=direct.url
-      if(report)row.carfax=report.carfax
-      row.links={...row.links}
-      for(const r of others.filter(r=>!r.inactive)){
-        row.links['Same VIN · '+r.source+' $'+r.price.toLocaleString('en-US')]=r.url
-      }
-    }
-    // A brand belongs to the VIN, so a clean title reported on one site covers the same car elsewhere.
-    const proof=offers.find(r=>r.clean&&!r.owner&&age(r.track?.last||r.seen)<60*day)
-    if(proof&&!offers.some(r=>r.group==='avoid'||titleRisk(r))){
-      for(const row of offers.filter(r=>!r.clean&&!r.owner)){
-        Object.assign(row,{clean:true,titleSource:proof.source,headline:'Clean title on '+proof.source,
-          accidents:row.accidents??proof.accidents,ownerCount:row.ownerCount??proof.ownerCount,trim:row.trim||proof.trim,
-          // A good price stays a good price when another site asks the same or less for that car.
-          rating:row.rating??(row.price<=proof.price?proof.rating:undefined),
-          dealer:row.dealer||proof.dealer,group:['pending','inbox'].includes(row.group)?'dealer':row.group})
-      }
-    }
-    // A car already seen elsewhere is not new just because another site picked it up.
-    if(offers.some(r=>!recent(r.track?.first||r.seen)||r.seen&&!recent(r.seen)))for(const row of offers)row.fresh=false
-  }
+  for(const offers of vehicles.values())if(offers.length>1)shareFacts(offers,Date.parse(state.updated))
   return [...rows.values()]
 }
 

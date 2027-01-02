@@ -517,11 +517,77 @@ test('a VIN fills in a car for signed-in people only, and its specs are saved wi
   assert.equal((await call('/vin',headers,{vin:'../../etc'})).code,400)
   const car=JSON.parse((await call('/vin',headers,{vin})).body)
   assert.deepEqual([car.name,car.hp,car.engine],['2021 Acura TLX Technology A-Spec',272,'2.0L 4-cylinder turbo'])
-  assert.equal((await call('/vin',headers,{vin})).code,429)
+  // Asking again is answered from memory. Another VIN has to wait a second.
+  assert.equal((await call('/vin',headers,{vin})).code,200)
+  assert.equal((await call('/vin',headers,{vin:'1N4AA6AP4HC400000'})).code,429)
   const ad={url:'https://www.carfax.com/vehicle/'+vin,name:car.name,vin,price:21000,miles:125653,engine:car.engine,hp:car.hp,hpSource:car.hpSource,liters:car.liters,drive:{},extra:'no'}
   assert.equal((await call('/saves',{...headers,'x-car-finder':'saves'},{saved:[],owners:[],confirmed:[],custom:[ad],updated:0})).code,200)
   const [kept]=JSON.parse((await call('/saves',{cookie})).body).custom
   assert.deepEqual([kept.hp,kept.engine,kept.liters,kept.drive,kept.extra],[272,'2.0L 4-cylinder turbo',2,undefined,undefined])
+})
+
+test('a VIN can be added to an ad, corrected and removed, and what was checked follows it',async t=>{
+  const {app,call,auth,github}=await fixture(t)
+  const {cookie}=await github('owner'),headers={cookie,origin,'x-car-finder':'vin'}
+  const url='https://www.facebook.com/marketplace/item/1707841607560760',vin='JTHBE1BL3EA000002',wrong='1N4AL3AP5GC400000'
+  const shared=async()=>JSON.parse((await call('/shared',{cookie})).body)
+  const check=(key,fields)=>call('/checks',{...headers,'x-car-finder':'checks'},{key,url,service:false,clean:false,minor:false,flagged:false,version:0,...fields})
+  assert.equal((await call('/vins',{...headers,cookie:''},{url,vin})).code,401)
+  assert.equal((await call('/vins',{...headers,origin:'https://other.example.com'},{url,vin})).code,403)
+  for(const bad of [vin.slice(1),'JTHBE1BL3EA000003','<b>',undefined,7])assert.equal((await call('/vins',headers,{url,vin:bad})).code,400,String(bad))
+  const listsItsVin=JSON.parse(await readFile('review.json','utf8')).find(r=>r.vin&&r.group!=='avoid').url
+  for(const other of ['https://www.facebook.com/marketplace/item/1',listsItsVin])assert.equal((await call('/vins',headers,{url:other,vin})).code,404,other)
+  assert.equal((await call('/vins',headers,{url,vin:null})).code,404)
+  // A title checked before the VIN was known stays checked.
+  assert.equal((await check('ad:'+url,{clean:true,proof:'paper'})).code,200)
+  const saved=JSON.parse((await call('/vins',headers,{url,vin})).body)
+  assert.equal(saved.vins[url].vin,vin)
+  assert.deepEqual([saved.checks['vin:'+vin].clean,saved.checks['vin:'+vin].proof,saved.checks['ad:'+url]],[true,'paper',undefined])
+  assert.equal((await check('ad:'+url,{clean:true})).code,404)
+  // The engine follows from the decoder, without a second request from the page.
+  for(let i=0;i<40&&!(await shared()).vins[url].car;i++)await new Promise(resolve=>setTimeout(resolve,50))
+  await app.restart()
+  const kept=(await shared()).vins[url]
+  assert.deepEqual([kept.vin,kept.car,kept.engine,kept.hp,kept.drive],[vin,'2014 Lexus GS 350','3.5L 6-cylinder',306,'RWD'])
+  // A corrected VIN starts without the old one's checks, and so does an ad whose VIN is removed.
+  const corrected=JSON.parse((await call('/vins',headers,{url,vin:wrong})).body)
+  assert.deepEqual([corrected.vins[url].vin,Object.keys(corrected.checks)],[wrong,[]])
+  assert.equal((await check('vin:'+wrong,{flagged:true})).code,200)
+  const removed=JSON.parse((await call('/vins',headers,{url,vin:null})).body)
+  assert.deepEqual([removed.vins,removed.checks],[{},{}])
+  // Members add VINs too, and a hold on either the ad or its VIN survives when they meet.
+  await auth('invite',cookie,{login:'Guest'})
+  const member=await github('member')
+  const second='https://www.facebook.com/marketplace/item/2275004936427900'
+  assert.equal((await call('/vins',{...headers,cookie:member.cookie},{url:second,vin})).code,200)
+  const mine=JSON.parse((await check('vin:'+vin,{url:second,flagged:true})).body).checks['vin:'+vin]
+  assert.equal((await check('ad:'+url,{clean:true,service:true,proof:'report'})).code,200)
+  const met=JSON.parse((await call('/vins',headers,{url,vin})).body).checks['vin:'+vin]
+  assert.deepEqual([met.flagged,met.clean,met.service,met.proof],[true,false,true,undefined])
+  assert.ok(met.updated>mine.updated)
+  // Two ads carry this VIN now, so taking it off one leaves its checks with the other.
+  assert.ok(JSON.parse((await call('/vins',headers,{url,vin:null})).body).checks['vin:'+vin].flagged)
+})
+
+test('a VIN from a pasted list is decoded, outlives the next list and is picked up from older data',async t=>{
+  const {app,call,github}=await fixture(t),{cookie}=await github('owner'),headers={cookie,origin,'x-car-finder':'paste'}
+  const url='https://www.facebook.com/marketplace/item/1751628179863020',vin='1N4AA6AP4HC400000'
+  const line='2017 Nissan Maxima SL $11,900 88,000 miles Duluth, GA '+url
+  const shared=async()=>JSON.parse((await call('/shared',{cookie})).body)
+  const known=async()=>{for(let i=0;i<40&&!(await shared()).vins[url]?.car;i++)await new Promise(resolve=>setTimeout(resolve,50));return (await shared()).vins[url]}
+  await call('/paste',headers,{text:line+'\n1N4AA6AP5HC400000',add:true})
+  assert.deepEqual((await shared()).vins,{},'A VIN with a typo is left out')
+  await call('/paste',headers,{text:line+'\n'+vin.toLowerCase(),add:true})
+  assert.deepEqual([(await known()).vin,(await known()).car,(await known()).gearbox],[vin,'2017 Nissan Maxima SL','CVT'])
+  await call('/paste',headers,{text:line.replace('$11,900','$11,500'),add:true})
+  assert.deepEqual([(await shared()).vins[url].vin,(await shared()).alerts[0].price],[vin,11500])
+  // Before this, a pasted VIN was kept inside the ad.
+  database(app,'DELETE FROM vins')
+  database(app,"UPDATE alerts SET listing=json_set(listing,'$.vin','"+vin+"')")
+  await app.restart()
+  assert.equal((await shared()).vins[url].vin,vin)
+  const cleared=JSON.parse((await call('/vins',{...headers,'x-car-finder':'vin'},{url,vin:null})).body)
+  assert.deepEqual([cleared.vins,cleared.alerts[0].vin],[{},undefined])
 })
 
 test('a pasted list goes in at once, and only its later price drops are news',async t=>{

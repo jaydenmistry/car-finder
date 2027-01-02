@@ -123,6 +123,88 @@ export function compareAsks(rows,now=Date.now()){
   })
 }
 
+// One vehicle can have several independent asking prices. Offers with the same VIN share history signals and direct links.
+const sameVin=r=>'Same VIN · '+r.source+' $'+r.price.toLocaleString('en-US')
+export function shareFacts(offers,now=Date.now()){
+  const age=when=>now-Date.parse(when),recent=when=>age(when)<7*86400000
+  const direct=offers.find(r=>r.direct&&!r.inactive)
+  const report=offers.find(r=>r.carfax&&!r.inactive)
+  const evidence=offers.filter(r=>r.accidents>0||r.damage||r.group==='avoid'||r.sold)
+    .map(r=>({...r,original:r}))
+  for(const row of offers){
+    const others=offers.filter(r=>r!==row)
+    const risk=evidence.find(r=>r.original!==row&&
+      !(r.accidents===1&&row.accidents===1&&!r.serious&&!r.sold&&r.group!=='avoid'))
+    if(risk){
+      // A single accident stays reviewable everywhere. Anything worse keeps every offer out.
+      const single=risk.accidents===1&&!risk.damage&&!risk.serious&&!risk.sold&&risk.group!=='avoid'
+      if(single&&!(row.accidents>1))row.accidents=1
+      else{
+        if(risk.damage||risk.accidents>0)row.damage=true
+        row.group='avoid'
+      }
+      row.note='Same VIN on '+risk.source+': '+(risk.accidents>0?risk.accidents+' reported accident(s).':'History or availability warning.')+' '+row.note
+    }
+    if(direct&&row!==direct)row.dealerUrl=direct.url
+    if(report)row.carfax=report.carfax
+    row.links={...row.links}
+    for(const r of others.filter(r=>!r.inactive)){
+      row.links[sameVin(r)]=r.url
+    }
+  }
+  // A brand belongs to the VIN, so a clean title reported on one site covers the same car elsewhere.
+  const proof=offers.find(r=>r.clean&&!r.owner&&age(r.track?.last||r.seen)<60*86400000)
+  if(proof&&!offers.some(r=>r.group==='avoid'||titleRisk(r))){
+    for(const row of offers.filter(r=>!r.clean&&!r.owner)){
+      Object.assign(row,{clean:true,titleSource:proof.source,headline:'Clean title on '+proof.source,
+        accidents:row.accidents??proof.accidents,ownerCount:row.ownerCount??proof.ownerCount,trim:row.trim||proof.trim,
+        // A good price stays a good price when another site asks the same or less for that car.
+        rating:row.rating??(row.price<=proof.price?proof.rating:undefined),
+        dealer:row.dealer||proof.dealer,group:['pending','inbox'].includes(row.group)?'dealer':row.group})
+    }
+  }
+  // A car already seen elsewhere is not new just because another site picked it up.
+  if(offers.some(r=>!recent(r.track?.first||r.seen)||r.seen&&!recent(r.seen)))for(const row of offers)row.fresh=false
+}
+
+// Subaru sold the WRX as an Impreza through 2014, and a Mazdaspeed3 has the VIN of a Mazda3.
+const modelName=name=>family({name}).replace('impreza','wrx').replace('speed','')
+export function sameCar(ad,car,years=0){
+  const [listed,built]=[ad,car].map(name=>modelYear({name}))
+  return (!listed||Math.abs(listed-built)<=years)&&modelName(ad)===modelName(car)
+}
+// A VIN someone adds to an ad works like one its site lists. It fills in the engine and brings along what other sites say about that car.
+export function withVins(rows,vins={}){
+  const given=rows.map(r=>{
+    const known=vins[r.url]
+    // A VIN from the site itself always wins.
+    if(!known||r.vin&&!r.fromAlert)return r
+    const {vin,car,hp,hpSource,...facts}=known,row={...r,vin,vinAdded:r.source!=='CARFAX'}
+    if(car&&!sameCar(r.name,car))row.vinCar=car
+    // Ads often get the year wrong by one. With a bigger gap or another model, take nothing else from the VIN.
+    if(car&&!sameCar(r.name,car,1))return row
+    if(hp&&(!row.hp||row.hpSource))Object.assign(row,{hp,hpSource})
+    for(const [key,value] of Object.entries(facts))
+      if([undefined,null,'','Unknown'].includes(row[key])&&!(key==='engine'&&row.modelEngine))row[key]=value
+    return row
+  })
+  const believable=r=>!r.vinCar||sameCar(r.name,r.vinCar,1)
+  const added=r=>r.vin&&(r.vinAdded||r.fromAlert||r.manual)&&believable(r),linked=new Map()
+  for(const row of given.filter(added)){
+    const others=given.filter(r=>r.vin===row.vin&&r.url!==row.url&&believable(r))
+    if(!others.length)continue
+    const offers=[row,...others].map(r=>({...r}))
+    shareFacts(offers)
+    linked.set(row,offers[0])
+    // The other offers already share what they know. They only gain a link to this one.
+    if(!row.inactive)for(const other of others.filter(r=>!added(r))){
+      const before=linked.get(other)||other
+      linked.set(other,{...before,links:{...before.links,[sameVin(row)]:row.url}})
+    }
+  }
+  return given.map(r=>linked.get(r)||r)
+}
+
 // Saved cars stay personal. Evidence recorded by a signed-in reviewer is shared.
 export function applyChecks(row,checks){
   if(!checks)return row

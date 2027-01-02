@@ -108,6 +108,15 @@ try {
   await selectTab('check')
   const waiting=p.locator('article').filter({hasText:'2014 Lexus GS 350'})
   await waiting.locator('.todo').click()
+  // The title check takes the VIN as well. An offline page has nowhere to send it.
+  assert.equal(await p.locator('#giveVin').count(),hosted?1:0)
+  if(hosted){
+    await p.click('#giveVin')
+    await p.fill('#vinForm input','JTHBE1BL3EA000002')
+    await p.waitForSelector('#vinStatus:has-text("This is a 2014 Lexus GS 350")')
+    await p.click('#vinForm .primary')
+    await p.waitForSelector('#content .vinRow:has-text("JTHBE1BL3EA000002")')
+  }
   await p.click('#verified')
   await p.waitForSelector('#toast:has-text("Best matches")')
   assert.equal(await waiting.count(),0)

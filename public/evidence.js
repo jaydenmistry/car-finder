@@ -39,7 +39,8 @@ function historyTools(row){
    (!row.vin?'<p class="sub">Ask for the VIN before requesting a report.</p>':'')+
    (check?.updated?'<p class="sub">Shared check · '+stamp(check.updated)+' ET'+
      (check.service?' · Full service records':'')+(check.minor?' · Minor repair documented':'')+(check.clean?' · Clean title checked'+(proofs[check.proof]?' with '+proofs[check.proof]:''):'')+'</p>':'')+
-   '<button data-report>Read report text</button>'+(actions?'<button data-checks>Review records</button>':'')
+   '<button data-report>Read report text</button>'+(actions?'<button data-checks>Review records</button>':'')+
+   (!transient&&row.vin&&canSetVin(row)?'<button data-vin>Change VIN</button>':'')
 }
 function readReport(row){
  modal('Read report text','<p>Paste the text of a vehicle history report you have access to. This tool matches the VIN and highlights common phrases. Check the original report for context.</p>'+
@@ -91,13 +92,69 @@ document.addEventListener('click',async e=>{
 })
 function findCar(row){return all().find(r=>r.url===row.url)||row}
 
+// Most private ads have no VIN, so it can be added once the seller sends it. One the site lists itself stays as it is.
+const canSetVin=r=>live&&active(r)&&(!r.vin||r.vinAdded||r.manual&&r.source!=='CARFAX')
+async function saveVin(row,vin,car){
+ if(row.manual){
+   const {engine,drive,gearbox,hp,hpSource,liters}=car&&sameCar(row.name,car.name,1)?car:{}
+   custom=custom.map(ad=>ad.url===row.url?{...ad,vin:vin||undefined,engine,drive,gearbox,hp,hpSource,liters}:ad)
+   persist();draw();return ''
+ }
+ const response=await privateFetch('/vins',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'vin'},body:JSON.stringify({url:row.url,vin})})
+ if(!response.ok)return 'Could not save the VIN. Refresh and try again.'
+ shared=await response.json()
+ changed();coverage();draw();return ''
+}
+function editVin(row,done){
+ modal(row.vin?'Change the VIN':'Add the VIN','<p>'+esc(row.name)+' · '+money(row.price)+'</p>'+
+  '<form id="vinForm"><label>VIN<input name="vin" required maxlength="80" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="17 letters and numbers" value="'+esc(row.vin||'')+'"></label>'+
+  '<p class="sub" id="vinStatus" role="status"></p><div class="actions"><button class="primary" disabled>Save VIN</button>'+(row.vin?'<button type="button" class="danger" id="dropVin">Remove VIN</button>':'')+'</div></form>'+
+  '<p class="sub">Ask the seller for it, or read it through the windshield on the driver’s side. It’s also on the driver’s door frame and the title. '+
+  (row.manual?'It’s kept with your ad.':'Everyone who signs in sees it.')+(row.vin&&row.checks?' Changing or removing it also clears this car’s title check.':'')+'</p>')
+ const form=$('vinForm'),input=form.elements.vin,save=form.querySelector('button'),status=$('vinStatus')
+ const say=(text,tone='')=>{status.textContent=text;status.className='sub '+tone}
+ let typed=row.vin||'',car
+ // A typo shows before anything is saved, and so does a VIN that belongs to another car.
+ const check=async()=>{
+   const vin=typedVin(input.value)
+   if(vin===typed)return
+   typed=vin;car=undefined
+   save.disabled=true;save.textContent='Save VIN'
+   if(!vin||vin===row.vin)return say('')
+   if(vin.length!==17)return say(vin.length<17?vin.length+' of 17 characters':'That’s '+vin.length+' characters. A VIN has 17.')
+   if(!realVin(vin))return say('This isn’t a valid VIN. Compare it again, one character at a time.','warn')
+   say('Looking it up…')
+   const response=await privateFetch('/vin',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'vin'},body:JSON.stringify({vin}),signal:AbortSignal.timeout(9000)}).catch(()=>null)
+   if(typed!==vin||!form.isConnected)return
+   save.disabled=false
+   if(!response?.ok)return say(response?.status===404?'The lookup doesn’t know this VIN. Make sure it’s right before you save it.':'The VIN lookup didn’t answer. You can still save it.')
+   car=await response.json()
+   if(sameCar(row.name,car.name))return say('This is a '+car.name+(car.engine?', '+car.engine:'')+'.','good')
+   say('This VIN belongs to a '+car.name+', but the ad says '+row.name+'. Ask the seller before you go further.','warn')
+   save.textContent='Save anyway'
+ }
+ const finish=async vin=>{
+   for(const b of form.querySelectorAll('button'))b.disabled=true
+   const problem=await saveVin(row,vin,car).catch(()=>'Unable to reach the tracker.')
+   if(!form.isConnected)return
+   if(!problem)return done(findCar(row))
+   for(const b of form.querySelectorAll('button'))b.disabled=false
+   say(problem,'warn')
+ }
+ input.oninput=()=>check().catch(()=>{})
+ form.onsubmit=e=>{e.preventDefault();finish(typed)}
+ if($('dropVin'))$('dropVin').onclick=()=>finish(null)
+ // On a phone the keyboard would push at the window while it is still sliding in.
+ if(matchMedia('(pointer:fine)').matches)input.focus()
+}
+
 function verifyTitle(row){
  const personal=!live||row.manual
  const links=[hasReport(row)?anchor(row.carfax,'Open CARFAX report ↗','button'):row.vin?anchor(carfaxPage(row.vin),'See it on CARFAX ↗','button'):'',
    anchor('https://vehiclehistory.bja.ojp.gov/nmvtis_vehiclehistory','Approved title reports ↗','button'),
    anchor('https://www.nicb.org/vincheck','Free theft and salvage check ↗','button')].join('')
  modal('Verify the title','<p>'+esc(row.name)+' · '+money(row.price)+'</p>'+
-  (row.vin?'<div class="vinRow"><code>'+esc(row.vin)+'</code><button data-copy="'+esc(row.vin)+'"><span>Copy VIN</span>'+icon('copy')+'</button></div>':'<p class="caution">'+icon('alert')+'<span>No VIN in this ad. Ask the seller for it first.</span></p>')+
+  (row.vin?'<div class="vinRow"><code>'+esc(row.vin)+'</code><button data-copy="'+esc(row.vin)+'"><span>Copy VIN</span>'+icon('copy')+'</button></div>':'<p class="caution">'+icon('alert')+'<span>No VIN in this ad. Ask the seller for it first.</span></p>'+(canSetVin(row)?'<button id="giveVin">'+icon('plus')+'Add VIN</button>':''))+
   '<ol class="steps"><li><strong>Run the VIN.</strong> Look for salvage, rebuilt, flood, lemon or theft brands from any state.<div class="reportLinks">'+links+'</div></li>'+
   '<li><strong>Match the car.</strong> The VIN on the dash, the door jamb and the title must be the same.</li>'+
   '<li>'+(row.owner?'<strong>Match the seller.</strong> The name on the title should match their ID, with no lien still open.':'<strong>See the title.</strong> Ask the dealer for a photo of both sides, or a written statement that it is clean.')+'</li></ol>'+
@@ -106,6 +163,7 @@ function verifyTitle(row){
   '<p id="reviewStatus" role="status"></p><div class="actions"><button class="primary" id="verified">Title is clean</button>'+
   (personal?'':'<button type="button" class="danger" id="badTitle">Found a problem</button>')+'</div></form>'+
   '<p class="sub">'+(personal?'This records your check on this browser.':'Everyone who signs in sees this check. You can undo it from the car’s details.')+' A seller’s word alone is not enough.</p>')
+ if($('giveVin'))$('giveVin').onclick=()=>editVin(row,car=>{refreshCar();verifyTitle(car)})
  const finish=async(patch,done)=>{
    for(const b of $('titleCheck').querySelectorAll('button'))b.disabled=true
    let problem=''

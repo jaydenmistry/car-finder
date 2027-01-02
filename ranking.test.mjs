@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {rank,priority,compareAsks,shortlist,openCheck,applyChecks,needsReview} from './ranking.mjs'
+import {rank,priority,compareAsks,shortlist,openCheck,applyChecks,needsReview,sameCar,withVins} from './ranking.mjs'
 
 const now=Date.UTC(2026,11,30)
 const offer={name:'2019 Infiniti Q50 3.0t Luxe',source:'TrueCar',price:15997,miles:83760,
@@ -110,6 +110,39 @@ test('a car one confirmation away waits in its own list until someone checks it'
   assert.equal(openCheck({...pending,name:'2021 Nissan Sentra SR',hp:149}),null)
   assert.equal(shortlist({...offer,name:'2016 Nissan Maxima Platinum'}),false)
   assert.equal(shortlist({...offer,name:'2016 Nissan Maxima Platinum',checks:{service:true}}),true)
+})
+test('an added VIN fills in the car and shares what other sites know about it',()=>{
+  const vin='1N4AA6AP4HC400000',seen=new Date().toISOString(),track={first:seen,last:seen,prices:[]}
+  const ad={url:'ad',name:'2017 Nissan Maxima SL',source:'Facebook',price:11900,miles:88000,body:'Unknown',group:'inbox',clean:false,note:'Ask.',hp:300,hpSource:'model',track}
+  const dealer={...ad,url:'dealer',source:'TrueCar',vin,price:12400,group:'dealer',clean:true,accidents:0,note:'',dealer:'Example Motors'}
+  const facts={vin,car:'2017 Nissan Maxima SL',engine:'3.5L 6-cylinder',liters:3.5,gearbox:'CVT',body:'Sedan',hp:305,hpSource:'vin'}
+  const [alone,untouched]=withVins([ad,{...ad,url:'other'}],{ad:facts})
+  assert.deepEqual([alone.vin,alone.vinAdded,alone.engine,alone.gearbox,alone.body,alone.hp,alone.hpSource,alone.vinCar],[vin,true,'3.5L 6-cylinder','CVT','Sedan',305,'vin',undefined])
+  assert.deepEqual(untouched,{...ad,url:'other'})
+  // What the ad says itself comes first, and so does a VIN from the site.
+  const [stated]=withVins([{...ad,engine:'V6',hp:290,hpSource:undefined}],{ad:facts})
+  assert.deepEqual([stated.engine,stated.hp,stated.hpSource],['V6',290,undefined])
+  assert.deepEqual(withVins([dealer],{dealer:{...facts,vin:'other'}}),[dealer])
+  // The same car at a dealer confirms the title, and each offer links to the other.
+  const [found,twin]=withVins([ad,dealer],{ad:facts})
+  assert.deepEqual([found.clean,found.titleSource,found.accidents,found.group,found.links['Same VIN · TrueCar $12,400']],[true,'TrueCar',0,'dealer','dealer'])
+  assert.deepEqual([twin.links['Same VIN · Facebook $11,900'],twin.note,twin.price],['ad','',12400])
+  assert.equal(ad.links,undefined)
+  // A warning on one site counts here too, without repeating it on the site that gave it.
+  const [warned,source]=withVins([ad,{...dealer,accidents:2}],{ad:facts})
+  assert.deepEqual([warned.group,warned.damage,source.group,source.note],['avoid',true,'dealer',''])
+  assert.match(warned.note,/^Same VIN on TrueCar: 2 reported accident/)
+  // Pasted and hand-added cars that came with a VIN are treated the same way.
+  for(const own of [{fromAlert:true},{manual:true}])assert.equal(withVins([{...ad,...own,vin},dealer])[0].titleSource,'TrueCar')
+  // A VIN that belongs to another model brings nothing but a warning.
+  const [lie]=withVins([ad,{...dealer,name:'2016 Nissan Altima S'}],{ad:{...facts,car:'2016 Nissan Altima S'}})
+  assert.deepEqual([lie.vin,lie.vinCar,lie.clean,lie.engine,lie.links],[vin,'2016 Nissan Altima S',false,undefined,undefined])
+  // Ads often get the year wrong by one. That is worth a note, and the rest still counts.
+  const [year]=withVins([{...ad,name:'2016 Nissan Maxima SL'},dealer],{ad:facts})
+  assert.deepEqual([year.vinCar,year.clean,year.engine],['2017 Nissan Maxima SL',true,'3.5L 6-cylinder'])
+  for(const [a,b] of [['2013 Subaru WRX Limited','2013 Subaru Impreza WRX'],['2016 Mazda 6 Grand Touring','2016 Mazda Mazda6 Grand Touring'],['2012 Mazda MAZDASPEED3 Touring','2012 Mazda Mazda3 Touring'],['2016 Lexus IS 200t F Sport','2016 Lexus IS 200t']])assert.ok(sameCar(a,b),a)
+  assert.ok(sameCar('Nissan Maxima SL','2017 Nissan Maxima SL'),'An ad without a year')
+  for(const b of ['2016 Nissan Maxima SL','2017 Nissan Altima SL','2017 Toyota Avalon'])assert.ok(!sameCar('2017 Nissan Maxima SL',b),b)
 })
 test('trims and turbo engines are judged by what each maker means',()=>{
   const trim=name=>points({...offer,name},'Trim & equipment')

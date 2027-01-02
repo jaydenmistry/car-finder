@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {factoryPower,liters,reliability} from './cars.mjs'
-import {carName,factorySpecs,fillSpecs,lookupVin,updateSpecs} from './specs.mjs'
+import {carName,factorySpecs,fillSpecs,lookupVin,lookupVins,updateSpecs} from './specs.mjs'
+import {realVin,typedVin} from './rules.mjs'
 
 test('horsepower follows the engine in the car instead of a decoder mix-up',()=>{
   assert.equal(liters({name:'2017 Lexus IS 350'}),0)
@@ -38,6 +39,15 @@ test('a VIN names its car for someone adding it by hand',async()=>{
   assert.deepEqual([car.name,car.hp,car.body,car.engine],['2021 Acura TLX Technology A-Spec',272,'Sedan','2.0L 4-cylinder turbo'])
   assert.equal(await lookupVin(decoded.VIN,async()=>Response.json({Results:[{VIN:decoded.VIN}]})),undefined)
   await assert.rejects(lookupVin(decoded.VIN,async()=>new Response('',{status:503})),/503/)
+  const several=await lookupVins([decoded.VIN,'1N4AA6AP4HC400000'],async(_,{body})=>Response.json({Results:body.get('data').split(';').map(VIN=>VIN===decoded.VIN?decoded:{VIN})}))
+  assert.deepEqual([...several].map(([vin,car])=>[vin,car?.name]),[[decoded.VIN,'2021 Acura TLX Technology A-Spec'],['1N4AA6AP4HC400000',undefined]])
+})
+test('a typed VIN is tidied up and a typo in it is caught',()=>{
+  const vin='19UUB5F5XMA016123'
+  for(const text of [vin,' vin: '+vin.toLowerCase(),'19UUB-5F5X-MA016123','19UUB5F5XMAO16I23','My VIN is '+vin+', call me'])assert.equal(typedVin(text),vin,text)
+  assert.deepEqual([typedVin(''),typedVin(null),typedVin('<b>')],['','','B'])
+  for(const real of [vin,'JTHBK1GG5F2209998','4T1BK1EB2EU109851','JM1GJ1W52G1443713','19XFC1F92GE011886','JN1BY1AP3DM511917'])assert.ok(realVin(real),real)
+  for(const bad of ['19UUB5F5XMA016124','91UUB5F5XMA016123',vin+'1',vin.slice(1),vin.toLowerCase(),'',null,undefined,17])assert.ok(!realVin(bad),String(bad))
 })
 test('reliability separates known defects by year and engine and rewards complete records',()=>{
   const at=(name,patch={})=>reliability({name,...patch})
