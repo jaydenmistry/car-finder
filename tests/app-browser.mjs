@@ -6,7 +6,7 @@ import { launchPicture } from '../app.mjs'
 import { phone } from './phone.mjs'
 import { site } from './site.mjs'
 
-const app=await site({CAR_FINDER_CENTER:''}),browser=await launch()
+const token='fixture'.repeat(6),app=await site({CAR_FINDER_CENTER:'',CAR_FINDER_ALERT_TOKEN:token}),browser=await launch()
 const device=phone('mine').input
 // A 6.3-inch iPhone: 874 points tall, with the page starting below a 62-point status bar.
 const context=await browser.newContext({viewport:{width:402,height:812},screen:{width:402,height:874},deviceScaleFactor:3,isMobile:true,hasTouch:true})
@@ -239,6 +239,27 @@ try{
   await page.waitForFunction(()=>document.querySelector('#specs .copyVin')?.textContent==='Add VIN')
   await page.tap('#closeCar')
   await still()
+
+  // Cars from an alert email need one number each. "88", "88k" and "88,000" are the same mileage.
+  await fetch(app.origin+'/hooks/alerts',{method:'POST',headers:{'content-type':'message/rfc822',authorization:'Bearer '+token},body:await readFile('tests/craigslist-alert.eml')})
+  await page.locator('#mainNav [data-nav="owners"]').tap()
+  await page.evaluate(()=>poll())
+  assert.equal(await page.innerText('#incoming'),'Email alerts (3)')
+  await page.tap('#incoming')
+  const waiting=name=>page.locator('.owner-result',{hasText:name})
+  const enter=async(name,miles)=>{await waiting(name).locator('input').fill(miles);await waiting(name).locator('.primary').tap()}
+  await enter('2016 Lexus IS 350 F Sport','188k')
+  await page.waitForFunction(()=>/Your limit is 1,000 to 150,000 miles/.test(document.getElementById('content').textContent))
+  await enter('2016 Lexus IS 350 F Sport','88')
+  await page.waitForFunction(()=>/Added · 88,000 mi/.test(document.getElementById('content').textContent))
+  await waiting('2014 Honda Accord EX-L V6').locator('[type=button]').tap()
+  await waiting('2014 Honda Accord EX-L V6').waitFor({state:'detached'})
+  await waiting('2016 Lexus IS 350 F Sport').locator('button').tap()
+  await page.waitForSelector('#vehicle[open]')
+  assert.match(await page.innerText('#specs'),/2016 Lexus IS 350 F Sport[\s\S]*88,000 mi/)
+  await page.tap('#closeCar')
+  await still()
+  assert.equal(await page.innerText('#incoming'),'Email alerts (1)')
 
   // Without a connection the last list still opens. Logging out removes it.
   await page.waitForFunction(async()=>(await (await caches.open('pages')).keys()).length===1)

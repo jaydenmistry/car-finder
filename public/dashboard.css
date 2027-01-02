@@ -160,6 +160,12 @@ th{font-weight:540;color:var(--muted)}
 #ownerHint{margin-top:12px}
 .owner-result{border-top:1px solid var(--line);padding:14px 0}
 .owner-result button{margin-left:10px}
+.milesForm{display:flex;gap:8px;margin-top:10px}
+.milesForm button{margin:0}
+#content .milesForm input{flex:1;margin:0}
+.owner-result p:empty{display:none}
+#content .owner-result .good{color:var(--mint)}
+#content .owner-result .warn{color:var(--gold)}
 .owner-result .marketOpen{margin:0;font-size:18px}
 body:has(dialog[open]:not(.ghost)){overflow:hidden}
 dialog{margin:auto;background:var(--panel);border:1px solid #34404a;color:var(--ink);padding:0;max-width:100%;max-height:100%;overflow-wrap:anywhere}

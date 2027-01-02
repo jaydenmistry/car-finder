@@ -113,6 +113,7 @@ export function openAccounts(ownerID){
     JOIN accounts a ON a.id=s.account WHERE s.hash=? AND expires>? AND origin=?`,digest(token),Date.now(),origin)
   const setupAccount=(hash,origin)=>owner && one(
     'SELECT account FROM setup WHERE hash=? AND expires>? AND origin=?',hash,Date.now(),origin)?.account
+  const alert=url=>{const row=one('SELECT listing FROM alerts WHERE url=?',url);return row&&JSON.parse(row.listing)}
   // VINs from people are kept apart from the ads, so the next list or scan without one cannot lose them.
   // What someone checked on the ad moves to its VIN. A hold on either one stays.
   function keepVin(url,vin,facts=null){
@@ -140,7 +141,7 @@ export function openAccounts(ownerID){
       if(run('DELETE FROM alerts WHERE received<?',Date.now()-30*86400000).changes)version=nonce()
       return {
         checks:Object.fromEntries(all('SELECT * FROM reviews').map(r=>[r.vehicle,{...JSON.parse(r.facts),updated:r.updated}])),
-        alerts:all('SELECT listing FROM alerts ORDER BY received DESC').map(r=>dated(JSON.parse(r.listing))),
+        alerts:all('SELECT listing FROM alerts ORDER BY received DESC').map(r=>JSON.parse(r.listing)).filter(r=>!r.skipped).map(r=>dated(r)),
         vins:Object.fromEntries(all('SELECT * FROM vins').map(r=>[r.url,{...JSON.parse(r.facts||'{}'),vin:r.vin}]))
       }
     },
@@ -172,14 +173,23 @@ export function openAccounts(ownerID){
         return true
       })
     },
+    alert,
+    skipAlert(url){
+      version=nonce()
+      run("UPDATE alerts SET listing=json_set(listing,'$.skipped',json('true')) WHERE url=?",url)
+    },
     importAlerts(rows){
       version=nonce()
       transaction(()=>{
         const at=new Date().toISOString()
-        for(const r of rows){
-          const previous=one('SELECT listing FROM alerts WHERE url=?',r.url)
-          const old=previous&&JSON.parse(previous.listing)
-          if(!r.complete&&old?.complete)continue
+        for(let r of rows){
+          const old=alert(r.url)
+          if(!r.complete&&old?.skipped)continue
+          // A later alert that leaves out the mileage can still bring a new price.
+          if(!r.complete&&old?.complete){
+            if(!r.price)continue
+            r={...old,price:r.price}
+          }
           // A saved search repeats its ads, so later emails extend the price history.
           const prices=old?.track?.prices||(old?.price?[{at,price:old.price}]:[])
           if(r.price&&prices.at(-1)?.price!==r.price)prices.push({at,price:r.price})

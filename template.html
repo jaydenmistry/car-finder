@@ -242,6 +242,8 @@ function ownerHint(){
  $('ownerHint').textContent=hasApi?'MarketCheck loads up to three pages on demand. Close the dialog to discard the results.'+
    (apiUsage?' App requests this month · '+apiUsage.used+' / '+apiUsage.limit:''):'For live MarketCheck results, configure the server key. Owner search links and manual entries work without it.'
  $('incoming').hidden=!live
+ const waiting=shared.alerts.filter(r=>!r.complete).length
+ $('incoming').textContent='Email alerts'+(waiting?' ('+waiting+')':'')
 }
 function modal(title,content){
  $('heading').textContent=title;$('content').innerHTML=content;$('modal').scrollTop=0;if(!$('modal').open)$('modal').showModal()
@@ -298,20 +300,59 @@ $('marketcheck').onclick=async()=>{
    }
  }catch{panel.textContent='Could not reach the owner service.'}
 }
+// Craigslist alerts leave out the mileage. With everything else known, one number finishes the car.
+const needsMiles=r=>!!(!r.complete&&r.name&&r.price&&r.city)
 $('incoming').onclick=()=>{
- const rows=shared.alerts
- modal('Email alerts','<p>'+(alertsEnabled?'Forwarding enabled. Complete alerts appear under Owners or Unreviewed. Fill in missing details below to add an ad.':'Automatic imports are off. Set the alert token and connect a forwarding service in Dokploy. You can also use Paste alert.')+'</p>')
- for(const r of rows){
-   const div=document.createElement('div')
-   div.className='owner-result'
-   div.innerHTML=anchor(r.url,(r.name||r.source)+' ↗')+' <button>'+(r.complete?'View listing':'Fill details')+'</button>'
-   div.querySelector('button').onclick=()=>{
-     const row=all().find(x=>x.url===r.url)
-     if(row){$('modal').close();openListing([row],0);return}
-     fillListing(r)
-   }
-   $('content').append(div)
+ const waiting=shared.alerts.filter(r=>!r.complete)
+ // The most promising cars come first, compared as if they all had the same mileage.
+ const ready=sortMatches(waiting.filter(needsMiles).map(r=>({...r,miles:100000})))
+ modal('Email alerts','<p>'+(!alertsEnabled?'Automatic imports are off. Set the alert token and connect a forwarding service in Dokploy. You can also use Paste alert.':
+  ready.length?'Craigslist leaves out the mileage. Open each ad and type what it says, or skip the ones you don’t want.':
+  'Forwarding is on. Complete ads go straight to Owners or Unreviewed. Any that need more from you wait here.')+'</p>')
+ for(const r of [...ready,...waiting.filter(r=>!needsMiles(r)),...shared.alerts.filter(r=>r.complete)])$('content').append(alertRow(r))
+}
+function alertRow(r){
+ const div=document.createElement('div')
+ div.className='owner-result'
+ const view=()=>{
+   const row=all().find(x=>x.url===r.url)
+   if(!row)return fillListing(r)
+   $('modal').close();openListing([row],0)
  }
+ if(r.complete){
+   div.innerHTML=anchor(r.url,(r.name||r.source)+' ↗')+' <button>View listing</button>'
+   div.querySelector('button').onclick=view
+   return div
+ }
+ const asks=needsMiles(r)
+ div.innerHTML=anchor(r.url,(r.name||r.source)+' ↗')+'<div class="sub">'+[r.price&&money(r.price),r.city&&fmtCity(r)].filter(Boolean).join(' · ')+'</div>'+
+   '<form class="milesForm">'+(asks?'<input name="miles" inputmode="decimal" autocomplete="off" maxlength="12" required placeholder="Mileage" aria-label="Mileage of the '+esc(r.name)+'"><button class="primary">Add</button>':'<button>Fill details</button>')+
+   '<button type="button" aria-label="Skip '+esc(r.name||'this ad')+'">Skip</button></form><p class="sub warn" role="status"></p>'
+ const form=div.querySelector('form')
+ const send=async(body,done)=>{
+   for(const field of form.elements)field.disabled=true
+   const response=await privateFetch('/alerts',{method:'POST',headers:{'Content-Type':'application/json','X-Car-Finder':'alerts'},body:JSON.stringify({url:r.url,...body})}).catch(()=>null)
+   if(!response?.ok){
+     for(const field of form.elements)field.disabled=false
+     div.querySelector('p').textContent=response?.status===400?'Your limit is 1,000 to 150,000 miles. Check the number, or skip this car.':'Could not save that. Try again.'
+     return
+   }
+   shared=await response.json()
+   changed();coverage();draw();done()
+ }
+ form.onsubmit=e=>{
+   e.preventDefault()
+   if(!asks)return fillListing(r)
+   // "111", "111k" and "111,000" all mean the same thing on an odometer.
+   const typed=form.elements.miles.value,number=parseFloat(typed.replace(/[^\d.]/g,''))
+   const miles=Math.round(number*(/k/i.test(typed)||number<1000?1000:1))
+   send({miles},()=>{
+     div.innerHTML='<strong>'+esc(r.name)+'</strong> <button>View</button><div class="sub good">Added · '+num(miles)+' mi</div>'
+     div.querySelector('button').onclick=view
+   })
+ }
+ form.querySelector('[type=button]').onclick=()=>send({skip:true},()=>div.remove())
+ return div
 }
 function fillListing(r){
  addListing(r.url)

@@ -2,7 +2,7 @@ import { ownerBatch } from './marketcheck.mjs'
 import { announce,briefing,discordWebhook,hostedRows,post } from './notify.mjs'
 import { createPush } from './push.mjs'
 import { installTags,manifest } from './app.mjs'
-import { parseAlerts,webhookAllowed } from './alerts.mjs'
+import { parseAlerts,webhookAllowed,withMiles } from './alerts.mjs'
 import { vehicleKey,titleRisk } from './ranking.mjs'
 import { realVin } from './rules.mjs'
 import { files } from './paths.mjs'
@@ -245,6 +245,21 @@ const server=createServer(async (req,res)=>{
       accounts.setVin(url,vin,car&&vinFacts(car),rows.some(r=>r.url!==url&&r.vin===row.vin))
       if(!car)describe()
       hush([row])
+      return send(200,{...accounts.shared(),version:accounts.sharedVersion()})
+    }
+    if(path==='/alerts'&&req.method==='POST'){
+      if(req.headers.origin!==origin||req.headers['x-car-finder']!=='alerts')return send(403,{})
+      let body
+      try{body=await readJSON(req)}catch{return send(400,{})}
+      const listing=accounts.alert(String(body.url))
+      if(!listing||listing.complete)return send(404,{})
+      if(body.skip===true)accounts.skipAlert(listing.url)
+      else{
+        const row=withMiles(listing,body.miles)
+        if(!row)return send(400,{})
+        accounts.importAlerts([row])
+        hush([row])
+      }
       return send(200,{...accounts.shared(),version:accounts.sharedVersion()})
     }
     if(path==='/paste'&&req.method==='POST'){
