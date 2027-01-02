@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { chmodSync } from 'node:fs'
 import { digest, nonce } from './github.mjs'
 import { files } from './paths.mjs'
-import { dated } from './alerts.mjs'
+import { dated, reread } from './alerts.mjs'
 import { matchStep } from './codes.mjs'
 
 export const sessionSeconds=7*24*60*60
@@ -177,6 +177,14 @@ export function openAccounts(ownerID){
     skipAlert(url){
       version=nonce()
       run("UPDATE alerts SET listing=json_set(listing,'$.skipped',json('true')) WHERE url=?",url)
+    },
+    rereadAlerts(){
+      transaction(()=>{
+        const waiting=all('SELECT listing FROM alerts ORDER BY received DESC').map(r=>JSON.parse(r.listing)).filter(r=>!r.complete&&!r.skipped)
+        for(const [url,row] of reread(waiting))
+          if(row)run('UPDATE alerts SET listing=? WHERE url=?',JSON.stringify(row),url)
+          else run('DELETE FROM alerts WHERE url=?',url)
+      })
     },
     importAlerts(rows){
       version=nonce()

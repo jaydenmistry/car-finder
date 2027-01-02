@@ -6,7 +6,7 @@ import {cityDistance} from './location.mjs'
 import {ownerBatch} from './marketcheck.mjs'
 import {readFile} from 'node:fs/promises'
 import PostalMime from 'postal-mime'
-import {parseAlerts,webhookAllowed,withMiles} from './alerts.mjs'
+import {parseAlerts,reread,webhookAllowed,withMiles} from './alerts.mjs'
 import {carTitle,titleMiles} from './titles.mjs'
 import {reportLinks,summarizeReport,hasReport} from './reports.mjs'
 import {parseCards,luxuryCards,readCards,readInventory,readLuxury,collapsed,parseLocalInventory,cruiserAd,detailReport,parseFranchise,readFranchise} from './inventory.mjs'
@@ -247,11 +247,11 @@ test('titles typed by owners become the year, make, model and trim the ranking k
     '2000 Lexus ES300 111K 1 owner BEAUTIFUL car inside like NEW':'2000 Lexus ES 300','2016 lexus is 200t f sport':'2016 Lexus IS 200t F Sport',
     'CLEAN accord exl V6 2014!!':'2014 Honda Accord EX-L V6','2012 toyota camry XLE v6 **LOW MILES** 98k':'2012 Toyota Camry XLE V6','2016 Mazda 6i Touring':'2016 Mazda6 Touring',
     '2011 INFINITI G37X AWD':'2011 Infiniti G37x AWD','2018 Q50 3.0t Luxe':'2018 Infiniti Q50 3.0T Luxe','2008 Acura TL Type-S':'2008 Acura TL Type S','2015 ACURA TLX V6 SH-AWD ADVANCE':'2015 Acura TLX V6 SH-AWD Advance',
-    '2014 wrx sti':'2014 Subaru WRX STI','Mazda6 GT 2014':'2014 Mazda6 GT','Infinity G35 coupe 2006':'2006 Infiniti G35 Coupe','2013 Nissan Maxima 3.5 SV w/ Premium Pkg':'2013 Nissan Maxima 3.5 SV Premium','05 Lexus ES330':'2005 Lexus ES 330','2013 Honda Fit Sport':'2013 Honda Fit Sport'
+    '2014 wrx sti':'2014 Subaru WRX STI','Mazda6 GT 2014':'2014 Mazda6 GT','Infinity G35 coupe 2006':'2006 Infiniti G35 Coupe','2013 Nissan Maxima 3.5 SV w/ Premium Pkg':'2013 Nissan Maxima 3.5 SV Premium','05 Lexus ES330':'2005 Lexus ES 330','2013 Honda Fit Sport':'2013 Honda Fit Sport','2013 honda fit':'2013 Honda Fit','lexus 2012':undefined
   }
   for(const [typed,name] of Object.entries(titles)){
     assert.equal(carTitle(typed),name)
-    assert.equal(carTitle(name),name,'Reading it again changes nothing')
+    if(name)assert.equal(carTitle(name),name,'Reading it again changes nothing')
   }
   for(const typed of ['Lexus for sale','2010 TL tech','camry 150k','2019 BMW 330i','',undefined])assert.equal(carTitle(typed),undefined,typed)
   assert.deepEqual(['2012 TL 98K','150k miles','$13k obo','2.5k down','350k','asking 9k'].map(titleMiles),[98000,150000,undefined,undefined,undefined,undefined])
@@ -264,6 +264,9 @@ test('a Craigslist alert gives everything but the mileage, which finishes the ca
     ['2014 Honda Accord EX-L V6',11900,undefined,'atlanta',true,false],[undefined,7000,undefined,'cumming',true,false]]
   // The ad with a monthly price, the second post of the same car and the one 90 miles away are left out.
   for(const version of [{text:mail.text,html:mail.html},{text:mail.text},{html:mail.html}])assert.deepEqual(read(parseAlerts(version)),expected)
+  // The link to the whole search says who is selling. Without it the ad counts as private.
+  const sellers=text=>new Set(parseAlerts({text}).map(r=>r.owner))
+  assert.deepEqual([sellers(mail.text.replace('purveyor=owner','purveyor=dealer')),sellers(mail.text.replace('purveyor=owner',''))],[new Set([false]),new Set([true])])
   const [lexus,,,unnamed]=parseAlerts(mail),done=withMiles({...lexus,seen:'2027-01-01'},88000)
   assert.deepEqual([done.complete,done.miles,done.group,done.body,done.seen,done.clean],[true,88000,'owners','Sedan','2027-01-01',false])
   for(const miles of [180000,500,88000.5,'88000',null])assert.equal(withMiles(lexus,miles),undefined)
@@ -273,6 +276,15 @@ test('a Craigslist alert gives everything but the mileage, which finishes the ca
   const [older]=parseAlerts({listings:[{url,price:13500,owner:false}]})
   assert.deepEqual([older.name,older.city,older.price],['2015 Lexus CT 200h','peachtree corners',13500])
   assert.deepEqual(parseAlerts({listings:[{url:url.replace('ct200h','rebuilt'),price:13500}]}),[])
+  // Ads stored before an update are read again. Their dates stay, reposts and other makes go, and a second time changes nothing.
+  const stored=(slug,fields)=>({url:url.replace('peachtree-corners-2015-ct200h-lexus',slug),source:'Craigslist',owner:false,seen:'2027-01-01',track:{first:'then'},...fields})
+  const old=[stored('marietta-2000-lexus-es-1-owner',{name:'2000 Lexus ES300 111K 1 owner BEAUTIFUL',price:6999}),stored('marietta-2000-lexus-es-1-owner-again',{name:'2000 Lexus ES300 111K 1 owner BEAUTIFUL',price:6999}),
+    stored('rex-2012-acura-mdx',{name:'2012 ACURA MDX -',price:7500}),stored('dallas-2017-ford-fiesta',{price:5000}),stored('atlanta-2019-lexus-is',{price:15000,seller:'dealer'})]
+  const again=reread(old),kept=[...again.values()].filter(Boolean)
+  assert.deepEqual(kept.map(r=>[r.name,r.city,r.miles,r.owner,!!r.complete,r.seen,r.track.first]),[['2000 Lexus ES 300','marietta',111000,true,true,'2027-01-01','then'],
+    ['2012 Acura MDX','rex',undefined,true,false,'2027-01-01','then'],['2019 Lexus IS','atlanta',undefined,false,false,'2027-01-01','then']])
+  assert.deepEqual([again.size,[...again.values()].filter(row=>row===null).length],[5,2])
+  assert.deepEqual([...reread(kept).values()],kept)
   assert.equal(parseAlerts({listings:[null,7,{url,title:{},name:[],where:5,city:{},price:'x',miles:{}}]})[0].name,'2015 Lexus CT 200h')
   // Other cars that only mention one of these, and people looking for one, are not ads for it.
   const post=(title,slug)=>parseAlerts({text:title+'\nhttps://www.craigslist.org/view/d/atlanta-'+slug+'/Aq7rT2vKpLmX9sWd4ZbN1c\n- $9,000'})

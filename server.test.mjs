@@ -639,10 +639,15 @@ test('cars from an alert wait for their mileage, can be skipped and keep up with
   for(const other of [first.Acura.url,'https://www.craigslist.org/view/d/none/abc',undefined])assert.equal((await finish({url:other,miles:88000})).code,404)
   assert.equal((await finish({url,miles:88000})).code,200)
   assert.equal((await finish({url:first.Honda.url,skip:true})).code,200)
+  // An ad stored by an older version is read again when the app starts.
+  const stored='https://www.craigslist.org/view/d/marietta-2015-ct200h-lexus/Zz7rT2vKpLmX9sWd4ZbN1c'
+  database(app,"INSERT INTO alerts VALUES('"+stored+"','"+JSON.stringify({url:stored,source:'Craigslist',price:13500,owner:false,seen:'2027-01-01'})+"',"+Date.now()+')')
   // The next email lists the same cars again. The finished one only takes its new price, and the skipped one stays away.
   await arrive(mail.replaceAll('$16,500','$15,900'))
   await app.restart()
-  const later=await ads()
+  const later=await ads(),shared=JSON.parse((await call('/shared',{cookie})).body).alerts,again=shared.find(r=>r.url===stored)
+  later.Lexus=shared.find(r=>r.url===url)
+  assert.deepEqual([again.name,again.city,again.owner,again.complete],['2015 Lexus CT 200h','marietta',true,undefined])
   assert.deepEqual([later.Lexus.complete,later.Lexus.miles,later.Lexus.price,later.Lexus.drop,later.Lexus.group],[true,88000,15900,600,'owners'])
   assert.deepEqual([later.Honda,later.unnamed.complete],[undefined,undefined])
 })

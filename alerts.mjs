@@ -38,8 +38,11 @@ function lead(fields,now=new Date().toISOString()){
     fields={...fields,name:titles.map(title=>carTitle(title)).find(Boolean),miles:fields.miles??titleMiles(titles.join(' ')),
       city:knownTown(fields.city)||slug.town||String(fields.where||'').match(townPattern)?.[1]}
   }
-  const owner=link.source==='PrivateAuto'||link.source==='Craigslist'&&link.url.includes('/cto/')||fields.owner===true
+  // A Craigslist ad counts as private until its link, its search or its text says dealer. That way it waits for a title check.
+  const dealer=link.source==='Craigslist'&&(link.url.includes('/ctd/')||fields.seller==='dealer')
+  const owner=link.source==='PrivateAuto'||link.source==='Craigslist'&&!dealer||fields.owner===true
   const result={...link,owner,seen:now.slice(0,10)}
+  if(dealer)result.seller='dealer'
   const name=typeof fields.name==='string'?fields.name.trim():''
   if(redFlag.test(name))return
   const price=numeric(fields.price),miles=numeric(fields.miles)
@@ -78,7 +81,7 @@ function fragments(message,flagged){
   // Keep links with the text in their own card. Ambiguous multi-ad blocks become links only.
   const chunks=text.split(/<\/(?:tr|li|article)>|<hr\b[^>]*>|^\s*[=-]{10,}\s*$|\n\s*\n/gim)
   // Craigslist names the seller type once, in the link to the whole search.
-  const fields=[],byOwner=/[?&]purveyor=owner\b/.test(text)
+  const fields=[],dealers=/[?&]purveyor=dealer\b/.test(text)
   for(const block of chunks){
     const links=[...new Set((block.match(/https:\/\/[^\s<>"']+/gi)||[]).map(s=>listingLink(s.replace(/[.,;)]+$/,''))?.url).filter(Boolean))]
     if(links.length!==1){fields.push(...links.map(url=>({url})));continue}
@@ -91,7 +94,7 @@ function fragments(message,flagged){
     fields.push({url:links[0],name,title:craigslist?plain.split('$')[0]:undefined,city,where:plain.match(/\$\s*[\d,]+\s*\(([^)]*)\)/)?.[1],
       price:number((plain.match(/[-–]\s*\$\s*([\d,]+)\s*(?:\([^)]*\))?\s*$/)||plain.match(/\$\s*([\d,]+)/))?.[1]),
       miles:number(plain.match(/\b([\d,]+)\s*(?:mi|miles)\b/i)?.[1]),
-      vin:plain.toUpperCase().match(/\b[A-HJ-NPR-Z0-9]{17}\b/g)?.find(realVin),owner:craigslist&&byOwner||/\b(?:private seller|for sale by owner)\b/i.test(plain)})
+      vin:plain.toUpperCase().match(/\b[A-HJ-NPR-Z0-9]{17}\b/g)?.find(realVin),owner:/\b(?:private seller|for sale by owner)\b/i.test(plain),seller:craigslist&&(dealers||/^\s*dealer\b/im.test(block))?'dealer':undefined})
   }
   return fields
 }
@@ -106,11 +109,19 @@ export function parseAlerts(body,now=new Date().toISOString()){
     const before=ads.get(url)||{}
     ads.set(url,{...entry,...Object.fromEntries(Object.entries(before).filter(([,value])=>value!==undefined&&value!==false))})
   }
+  return read([...ads.values()],now).slice(0,50)
+}
+function read(entries,now){
   const posted=new Set()
-  return [...ads.values()].map(entry=>lead(entry,now)).filter(row=>{
+  return entries.map(entry=>lead(entry,now)).filter(row=>{
     if(!row)return false
     // The same car posted twice by its owner shows up once.
     const car=row.source==='Craigslist'&&row.name&&row.price&&[row.name,row.price,row.city].join()
     return !car||!posted.has(car)&&posted.add(car)
-  }).slice(0,50)
+  })
+}
+// Ads still waiting for details are worth another look after an update, which may understand more of them.
+export function reread(listings){
+  const again=new Map(read(listings).map(row=>[row.url,row]))
+  return new Map(listings.map(old=>[old.url,again.has(old.url)?{...again.get(old.url),seen:old.seen,track:old.track}:null]))
 }

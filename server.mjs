@@ -42,6 +42,7 @@ const discord=discordWebhook(process.env.DISCORD_WEBHOOK_URL)
 let discordState=discord?'waiting for the first scan':'off'
 await build()
 const accounts=openAccounts(process.env.CAR_FINDER_OWNER_ID?.trim())
+accounts.rereadAlerts()
 const auth=createAuth(origin,accounts,github)
 const push=createPush(origin,accounts)
 if(!accounts.owner)console.warn('Set CAR_FINDER_OWNER_ID to enable sign-in.')

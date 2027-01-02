@@ -51,9 +51,10 @@ export function carTitle(text){
   if(!full||!named&&!car)return
   const make=car?.make||proper(named)
   // An unusual model still has its name right after the make.
-  const rest=title.replace(year,' ').replace(makes,' '),model=car?.model||rest.match(/[a-z][\w-]{1,11}/i)?.[0]
-  if(!model)return
-  const extra=[...new Set([...rest.replace(car?.found||model,' ').matchAll(trims)].map(([word])=>spelling(word)))].slice(0,5)
+  const rest=title.replace(year,' ').replace(makes,' '),word=rest.match(/[a-z][\w-]{1,11}/i)?.[0]
+  if(!car&&!word)return
+  const model=car?.model||(word!==word.toLowerCase()?word:word.length<3?word.toUpperCase():proper(word))
+  const extra=[...new Set([...rest.replace(car?.found||word,' ').matchAll(trims)].map(([word])=>spelling(word)))].slice(0,5)
   return [full,/^Mazda/.test(model)?'':make,model,...extra].filter(Boolean).join(' ')
 }
 // "2015 BMW, will trade for a Lexus" and "Wanted: Camry" are not ads for the car they name.
