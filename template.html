@@ -242,7 +242,7 @@ function ownerHint(){
  $('ownerHint').textContent=hasApi?'MarketCheck loads up to three pages on demand. Close the dialog to discard the results.'+
    (apiUsage?' App requests this month · '+apiUsage.used+' / '+apiUsage.limit:''):'For live MarketCheck results, configure the server key. Owner search links and manual entries work without it.'
  $('incoming').hidden=!live
- const waiting=shared.alerts.filter(r=>!r.complete).length
+ const waiting=waitingAds().length
  $('incoming').textContent='Email alerts'+(waiting?' ('+waiting+')':'')
 }
 function modal(title,content){
@@ -302,8 +302,10 @@ $('marketcheck').onclick=async()=>{
 }
 // Craigslist alerts leave out the mileage. With everything else known, one number finishes the car.
 const needsMiles=r=>!!(!r.complete&&r.name&&r.price&&r.city)
+// A car the app already follows from another source has its mileage.
+const waitingAds=()=>shared.alerts.filter(r=>!r.complete&&!data.rows.some(known=>known.url===r.url))
 $('incoming').onclick=()=>{
- const waiting=shared.alerts.filter(r=>!r.complete)
+ const waiting=waitingAds()
  // The most promising cars come first, compared as if they all had the same mileage.
  const ready=sortMatches(waiting.filter(needsMiles).map(r=>({...r,miles:100000})))
  modal('Email alerts','<p>'+(!alertsEnabled?'Automatic imports are off. Set the alert token and connect a forwarding service in Dokploy. You can also use Paste alert.':

@@ -652,6 +652,33 @@ test('cars from an alert wait for their mileage, can be skipped and keep up with
   assert.deepEqual([later.Honda,later.unnamed.complete],[undefined,undefined])
 })
 
+test('a car its owner posts again under a new link is listed once',async t=>{
+  const token='fixture'.repeat(6),{app,call,github}=await fixture(t,{CAR_FINDER_ALERT_TOKEN:token}),{cookie}=await github('owner')
+  const link=id=>'https://www.craigslist.org/view/d/marietta-2012-infiniti-g25/'+id+'rT2vKpLmX9sWd4ZbN1c'
+  const arrive=(...ads)=>call('/hooks/alerts',{authorization:'Bearer '+token},{text:ads.map(([id,title,price=7100])=>title+'\n'+link(id)+'\n- $'+price).join('\n\n')})
+  const ads=async()=>JSON.parse((await call('/shared',{cookie})).body).alerts.map(r=>[r.url.match(/g25\/(\w)/)[1],r.miles]).sort()
+  const act=(id,body)=>call('/alerts',{cookie,origin,'x-car-finder':'alerts'},{url:link(id),...body})
+  await arrive(['a','2012 Infiniti G25'])
+  await arrive(['b','2012 INFINITI G25 backup camera'])
+  assert.deepEqual(await ads(),[['a',undefined]])
+  // A repost that names the mileage takes over. After that the finished one stays.
+  await arrive(['c','2012 Infiniti G25 98k'])
+  await arrive(['d','2012 Infiniti G25'],['e','2012 Infiniti G25',6900])
+  assert.deepEqual(await ads(),[['c',98000],['e',undefined]])
+  // The same title, price and town with another mileage is another car.
+  await arrive(['k','2012 Infiniti G25 64k'])
+  assert.deepEqual(await ads(),[['c',98000],['e',undefined],['k',64000]])
+  // Skipping a car covers its next post too.
+  await act('e',{skip:true})
+  await arrive(['f','2012 Infiniti G25',6900])
+  assert.deepEqual(await ads(),[['c',98000],['k',64000]])
+  // Doubles stored by an earlier version go when the app starts. Nothing anyone finished is lost.
+  const row=(id,fields)=>"('"+link(id)+"','"+JSON.stringify({url:link(id),source:'Craigslist',name:'2012 Infiniti G25',price:7100,city:'marietta',owner:true,seen:'2027-01-01',...fields})+"',"+(id==='g'?1:2)+'e12)'
+  database(app,'DELETE FROM alerts;INSERT INTO alerts VALUES'+row('g')+','+row('h',{complete:true,miles:91000})+','+row('l',{complete:true,miles:91000})+','+row('m',{complete:true,miles:45000})+','+row('n',{price:3000,skipped:true})+','+row('o',{price:3000,complete:true,miles:77000})+','+row('i',{price:5000}).replace('2e12','3e12')+','+row('j',{price:5000}).replace('2e12','4e12'))
+  await app.restart()
+  assert.deepEqual(await ads(),[['h',91000],['i',undefined],['m',45000],['o',77000]])
+})
+
 test('a pasted list goes in at once, and only its later price drops are news',async t=>{
   const token='fixture'.repeat(6)
   const {app,call,github}=await fixture(t,{CAR_FINDER_ALERT_TOKEN:token,DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/123/fixture-token'})

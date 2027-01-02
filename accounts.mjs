@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { chmodSync } from 'node:fs'
 import { digest, nonce } from './github.mjs'
 import { files } from './paths.mjs'
-import { dated, reread } from './alerts.mjs'
+import { dated, postedAs, reread, sameCarAgain } from './alerts.mjs'
 import { matchStep } from './codes.mjs'
 
 export const sessionSeconds=7*24*60*60
@@ -180,18 +180,29 @@ export function openAccounts(ownerID){
     },
     rereadAlerts(){
       transaction(()=>{
-        const waiting=all('SELECT listing FROM alerts ORDER BY received DESC').map(r=>JSON.parse(r.listing)).filter(r=>!r.complete&&!r.skipped)
-        for(const [url,row] of reread(waiting))
-          if(row)run('UPDATE alerts SET listing=? WHERE url=?',JSON.stringify(row),url)
-          else run('DELETE FROM alerts WHERE url=?',url)
+        const stored=all('SELECT listing FROM alerts ORDER BY received').map(r=>JSON.parse(r.listing)),waiting=r=>!r.complete&&!r.skipped
+        const again=reread(stored.filter(waiting)),posted=new Map()
+        // Of a car posted twice, keep the one someone skipped or finished, then the one that came first.
+        const order=r=>r.skipped?0:r.complete?1:2
+        for(const old of stored.sort((a,b)=>order(a)-order(b))){
+          const row=waiting(old)?again.get(old.url):old,car=row&&postedAs(row)
+          if(!row||car&&!(old.complete&&posted.get(car)?.skipped)&&sameCarAgain(row,posted.get(car)))run('DELETE FROM alerts WHERE url=?',old.url)
+          else if(row!==old)run('UPDATE alerts SET listing=? WHERE url=?',JSON.stringify(row),old.url)
+          if(car&&!posted.has(car))posted.set(car,row)
+        }
       })
     },
     importAlerts(rows){
       version=nonce()
       transaction(()=>{
-        const at=new Date().toISOString()
+        const at=new Date().toISOString(),posted=new Map(all('SELECT listing FROM alerts').map(r=>JSON.parse(r.listing)).map(r=>[postedAs(r),r]))
         for(let r of rows){
-          const old=alert(r.url)
+          const old=alert(r.url),twin=!old&&postedAs(r)&&posted.get(postedAs(r))
+          // The same car under a new link adds nothing, unless it finally names the mileage.
+          if(twin&&sameCarAgain(r,twin)){
+            if(twin.complete||twin.skipped||!r.complete)continue
+            run('DELETE FROM alerts WHERE url=?',twin.url)
+          }
           if(!r.complete&&old?.skipped)continue
           // A later alert that leaves out the mileage can still bring a new price.
           if(!r.complete&&old?.complete){

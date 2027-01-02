@@ -242,8 +242,11 @@ try{
 
   // Cars from an alert email need one number each. "88", "88k" and "88,000" are the same mileage.
   await fetch(app.origin+'/hooks/alerts',{method:'POST',headers:{'content-type':'message/rfc822',authorization:'Bearer '+token},body:await readFile('tests/craigslist-alert.eml')})
+  // One more is a car the app already follows, so it does not ask for that mileage again.
+  await fetch(app.origin+'/hooks/alerts',{method:'POST',headers:{authorization:'Bearer '+token},body:JSON.stringify({text:'2012 Infiniti G37 AWD\n'+await page.evaluate(()=>data.rows.find(r=>/2012 Infiniti G37 AWD/.test(r.name)).url)+'\n- $7,000'})})
   await page.locator('#mainNav [data-nav="owners"]').tap()
   await page.evaluate(()=>poll())
+  assert.equal(await page.evaluate(()=>shared.alerts.filter(r=>/G37/.test(r.name)).length),1)
   assert.equal(await page.innerText('#incoming'),'Email alerts (3)')
   await page.tap('#incoming')
   const waiting=name=>page.locator('.owner-result',{hasText:name})

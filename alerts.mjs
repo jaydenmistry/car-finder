@@ -111,12 +111,15 @@ export function parseAlerts(body,now=new Date().toISOString()){
   }
   return read([...ads.values()],now).slice(0,50)
 }
+// Owners often post the same car again under a new link. Name, price and town tell.
+export const postedAs=row=>row.source==='Craigslist'&&row.name&&row.price?[row.name,row.price,row.city].join():''
+// Two finished cars that look alike are only the same one if their mileage agrees.
+export const sameCarAgain=(row,before)=>!!before&&!(row.complete&&before.complete&&row.miles!==before.miles)
 function read(entries,now){
   const posted=new Set()
   return entries.map(entry=>lead(entry,now)).filter(row=>{
     if(!row)return false
-    // The same car posted twice by its owner shows up once.
-    const car=row.source==='Craigslist'&&row.name&&row.price&&[row.name,row.price,row.city].join()
+    const car=postedAs(row)
     return !car||!posted.has(car)&&posted.add(car)
   })
 }
