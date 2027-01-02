@@ -86,6 +86,9 @@ export function listingSpecs(row){
 
 export {applyChecks,compareAsks,rank,reasons,priority,sortMatches,shortlist,openCheck,vehicleKey,minorRepair,needsReview,titleRisk,fairGap} from './ranking.mjs'
 
+export const bodyType=name=>/coupe|convertible|roadster|miata|hatch|wagon|SUV|truck|pickup|\b[SG]X\b|Element|utility|4runner|tundra/i.test(name)?'Other':
+  /sedan|\b(?:IS|GS) ?(?:2\d\dt?|3\d\d)?\b|Q50|TLX|WRX|Avalon/i.test(name)?'Sedan':'Unknown'
+
 export function screen(item,now=Date.now(),center){
   const link=listingLink(item.url)
   if(!link || item.auction || (item.status && item.status!=='active') ||
@@ -103,13 +106,11 @@ export function screen(item,now=Date.now(),center){
   const distance=milesFrom(item.lat,item.lon,center)
   if(distance>searchMiles) return null
   const name=item.name.replaceAll('\\/','/').replace(/\s+/g,' ').trim()
-  const body=/coupe|convertible|roadster|miata|hatch|wagon|SUV|truck|pickup|\b[SG]X\b|Element|utility|4runner|tundra/i.test(name)
-      ? 'Other' : /sedan|\b(?:IS|GS) ?(?:2\d\dt?|3\d\d)?\b|Q50|TLX|WRX|Avalon/i.test(name) ? 'Sedan' : 'Unknown'
   return {url,name,seen:item.seen.slice(0,10),distance:Math.round(distance*10)/10,
     source,owner,group:owner?'owners':'inbox',
     vin:/^[A-HJ-NPR-Z0-9]{17}$/.test(item.vin||'')?item.vin:undefined,
     city:item.city.replace(/,? GA$/i,''),miles:item.miles,price:item.price,
     ...Object.fromEntries(['engine','transmission','exterior','interior'].filter(key=>typeof item[key]==='string'&&item[key].length<100).map(key=>[key,item[key]])),
     claimedClean:item.titleStatus==='clean',photo:item.photo,links:{Index:'https://carsearch.pro/?listing='+encodeURIComponent(item.id)},
-    body,clean:false,headline:'Index match',note:(item.titleStatus==='clean'?'Index suggests a clean title. ':'')+'Confirm seller type, cash price, odometer, title, damage and service records in the original ad.'}
+    body:bodyType(name),clean:false,headline:'Index match',note:(item.titleStatus==='clean'?'Index suggests a clean title. ':'')+'Confirm seller type, cash price, odometer, title, damage and service records in the original ad.'}
 }

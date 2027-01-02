@@ -8,10 +8,11 @@ import { realVin } from './rules.mjs'
 import { files } from './paths.mjs'
 import { workerEnv } from './worker-env.mjs'
 import { listingDetails } from './listing.mjs'
-import { createAuth, readJSON } from './auth.mjs'
+import { createAuth, readBody, readJSON } from './auth.mjs'
 import { savedLists } from './saves.mjs'
 import { openAccounts, appOrigin } from './accounts.mjs'
 import { digest, githubOAuth, nonce } from './github.mjs'
+import PostalMime from 'postal-mime'
 import { createServer } from 'node:http'
 import { gzip } from 'node:zlib'
 import { readFile, readdir } from 'node:fs/promises'
@@ -172,10 +173,13 @@ const server=createServer(async (req,res)=>{
     if(path==='/hooks/alerts'&&req.method==='POST'){
       if(!webhookAllowed(alertToken,req.headers.authorization))return send(403,{})
       let message
-      try{message=await readJSON(req)}catch{return send(400,{})}
-      const rows=parseAlerts(message)
+      // Either the email itself, as the sample Worker sends it, or fields another service already picked out.
+      try{message=req.headers['content-type']?.startsWith('message/rfc822')?await PostalMime.parse(await readBody(req,1000000)):await readJSON(req)}
+      catch{return send(400,{})}
+      const rows=parseAlerts(message),complete=rows.filter(r=>r.complete).length
+      console.log('Alert email read',rows.length,'ads',complete,'complete')
       if(rows.length){accounts.importAlerts(rows);describe();tell()}
-      return send(200,{received:rows.length,complete:rows.filter(r=>r.complete).length})
+      return send(200,{received:rows.length,complete})
     }
     if(path.startsWith('/auth/'))return await auth.handle(req,res,send)
     const user=auth.current(req)

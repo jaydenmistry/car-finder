@@ -4,15 +4,18 @@ import { digest, nonce, findGithubUser } from './github.mjs'
 import { appSeconds, sessionSeconds } from './accounts.mjs'
 import { digits, matchStep, newSecret, qr, setupLink } from './codes.mjs'
 
-export async function readJSON(req){
+export async function readBody(req,limit=65536){
   const chunks=[]
   let size=0
   for await(const chunk of req){
     size+=chunk.length
-    if(size>65536)throw Error('Too large')
+    if(size>limit)throw Error('Too large')
     chunks.push(chunk)
   }
-  const body=JSON.parse(Buffer.concat(chunks).toString())
+  return Buffer.concat(chunks)
+}
+export async function readJSON(req){
+  const body=JSON.parse((await readBody(req)).toString())
   if(!body||typeof body!=='object'||Array.isArray(body))throw Error('Invalid body')
   return body
 }

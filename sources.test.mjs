@@ -4,7 +4,10 @@ import {listingLink,applyChecks,shortlist} from './rules.mjs'
 import {dealerBatch,updateDealers,searches,parseDealerPage} from './dealers.mjs'
 import {cityDistance} from './location.mjs'
 import {ownerBatch} from './marketcheck.mjs'
-import {parseAlerts,webhookAllowed} from './alerts.mjs'
+import {readFile} from 'node:fs/promises'
+import PostalMime from 'postal-mime'
+import {parseAlerts,webhookAllowed,withMiles} from './alerts.mjs'
+import {carTitle,titleMiles} from './titles.mjs'
 import {reportLinks,summarizeReport,hasReport} from './reports.mjs'
 import {parseCards,luxuryCards,readCards,readInventory,readLuxury,collapsed,parseLocalInventory,cruiserAd,detailReport,parseFranchise,readFranchise} from './inventory.mjs'
 import {advance,view} from './track.mjs'
@@ -236,6 +239,45 @@ test('saved searches accept only supported direct links and isolate multi-ad ema
   assert.ok(!rows[1].complete&&rows[1].owner)
   assert.ok(parseAlerts({text:owner+' '+url+' '+name+' $14,500 78,200 miles Duluth, GA'}).every(r=>!r.complete))
   assert.deepEqual(parseAlerts({text:url+' '+name+' Rebuilt $14,500'}),[])
+})
+
+test('titles typed by owners become the year, make, model and trim the ranking knows',()=>{
+  const titles={
+    '2015 Ct200h Lexus':'2015 Lexus CT 200h','Lexus rx350 2015 FWD':'2015 Lexus RX 350 FWD','2010 Lexus LS460L AWD COLD AC no codes':'2010 Lexus LS 460 L AWD',
+    '2000 Lexus ES300 111K 1 owner BEAUTIFUL car inside like NEW':'2000 Lexus ES 300','2016 lexus is 200t f sport':'2016 Lexus IS 200t F Sport',
+    'CLEAN accord exl V6 2014!!':'2014 Honda Accord EX-L V6','2012 toyota camry XLE v6 **LOW MILES** 98k':'2012 Toyota Camry XLE V6','2016 Mazda 6i Touring':'2016 Mazda6 Touring',
+    '2011 INFINITI G37X AWD':'2011 Infiniti G37x AWD','2018 Q50 3.0t Luxe':'2018 Infiniti Q50 3.0T Luxe','2008 Acura TL Type-S':'2008 Acura TL Type S','2015 ACURA TLX V6 SH-AWD ADVANCE':'2015 Acura TLX V6 SH-AWD Advance',
+    '2014 wrx sti':'2014 Subaru WRX STI','Mazda6 GT 2014':'2014 Mazda6 GT','Infinity G35 coupe 2006':'2006 Infiniti G35 Coupe','2013 Nissan Maxima 3.5 SV w/ Premium Pkg':'2013 Nissan Maxima 3.5 SV Premium','05 Lexus ES330':'2005 Lexus ES 330','2013 Honda Fit Sport':'2013 Honda Fit Sport'
+  }
+  for(const [typed,name] of Object.entries(titles)){
+    assert.equal(carTitle(typed),name)
+    assert.equal(carTitle(name),name,'Reading it again changes nothing')
+  }
+  for(const typed of ['Lexus for sale','2010 TL tech','camry 150k','2019 BMW 330i','',undefined])assert.equal(carTitle(typed),undefined,typed)
+  assert.deepEqual(['2012 TL 98K','150k miles','$13k obo','2.5k down','350k','asking 9k'].map(titleMiles),[98000,150000,undefined,undefined,undefined,undefined])
+})
+
+test('a Craigslist alert gives everything but the mileage, which finishes the car',async()=>{
+  const mail=await PostalMime.parse(await readFile('tests/craigslist-alert.eml'))
+  const read=rows=>rows.map(r=>[r.name,r.price,r.miles,r.city,r.owner,!!r.complete])
+  const expected=[['2016 Lexus IS 350 F Sport',16500,undefined,'duluth',true,false],['2012 Acura TL',9800,98000,'marietta',true,true],
+    ['2014 Honda Accord EX-L V6',11900,undefined,'atlanta',true,false],[undefined,7000,undefined,'cumming',true,false]]
+  // The ad with a monthly price, the second post of the same car and the one 90 miles away are left out.
+  for(const version of [{text:mail.text,html:mail.html},{text:mail.text},{html:mail.html}])assert.deepEqual(read(parseAlerts(version)),expected)
+  const [lexus,,,unnamed]=parseAlerts(mail),done=withMiles({...lexus,seen:'2027-01-01'},88000)
+  assert.deepEqual([done.complete,done.miles,done.group,done.body,done.seen,done.clean],[true,88000,'owners','Sedan','2027-01-01',false])
+  for(const miles of [180000,500,88000.5,'88000',null])assert.equal(withMiles(lexus,miles),undefined)
+  assert.equal(withMiles(unnamed,88000),undefined)
+  // An older Worker sends picked-out fields. The town and a missing name still follow from the link.
+  const url='https://www.craigslist.org/view/d/peachtree-corners-2015-ct200h-lexus/Aq7rT2vKpLmX9sWd4ZbN1c'
+  const [older]=parseAlerts({listings:[{url,price:13500,owner:false}]})
+  assert.deepEqual([older.name,older.city,older.price],['2015 Lexus CT 200h','peachtree corners',13500])
+  assert.deepEqual(parseAlerts({listings:[{url:url.replace('ct200h','rebuilt'),price:13500}]}),[])
+  assert.equal(parseAlerts({listings:[null,7,{url,title:{},name:[],where:5,city:{},price:'x',miles:{}}]})[0].name,'2015 Lexus CT 200h')
+  // Other cars that only mention one of these, and people looking for one, are not ads for it.
+  const post=(title,slug)=>parseAlerts({text:title+'\nhttps://www.craigslist.org/view/d/atlanta-'+slug+'/Aq7rT2vKpLmX9sWd4ZbN1c\n- $9,000'})
+  for(const [title,slug] of [['2015 BMW 328i will trade for lexus is350','2015-bmw-328i'],['2012 Ford Fusion not a camry','2012-ford-fusion'],['Wanted: 2015 Toyota Camry','wanted-2015-toyota-camry'],['2009 maxima needs engine','2009-maxima']])assert.deepEqual(post(title,slug),[],title)
+  assert.deepEqual(post('$500 under book 2013 Lexus GS350','2013-lexus-gs350').map(r=>[r.name,r.price,r.city]),[['2013 Lexus GS 350',9000,'atlanta']])
 })
 
 test('report text checks the VIN before summarizing and avoids common negative phrases',()=>{
