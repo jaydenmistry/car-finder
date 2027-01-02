@@ -107,7 +107,7 @@ Forwarding saves you the work of copying new ads from Craigslist or Autotrader e
 
 For Cloudflare, create a separate [Email Worker](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/), install `postal-mime` in that Worker project and use the [sample handler](examples/cloudflare-email-worker.js). Configure `CAR_FINDER_ORIGIN` with the HTTPS origin, `ALLOWED_SENDERS` with comma-separated envelope sender addresses, and the same `CAR_FINDER_ALERT_TOKEN` as a Worker secret. Route a dedicated alert address to that Worker. Restrict the mailbox rule to expected alerts. Treat incoming ads as unverified.
 
-The webhook accepts up to 64 KiB and 50 distinct supported direct links per request. It never follows email links. Only selected listing fields are written to SQLite. Alerts are shared with all members and retained for up to 30 days, capped at 500 ads. Shared checks stay attached to the VIN or listing URL after an alert expires. Token rotation requires updating both endpoints.
+The webhook accepts up to 64 KiB and 50 distinct supported direct links per request. It never follows email links. Only selected listing fields are written to SQLite. Alerts are shared with all members and retained for up to 30 days, capped at 500 ads. Shared checks stay attached to the VIN or listing URL after an alert expires. A VIN that came with an ad, or that someone added to it, stays with the listing URL, so a later alert without one doesn't remove it. Token rotation requires updating both endpoints.
 
 ## Operation
 
